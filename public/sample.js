@@ -36,6 +36,14 @@ const CODEX = new Set(['garden', 'water', 'seeds', 'packing', 'prices']);
 const TOKENS = { bakery: 31e6, hours: 1.4e6, menu: 420e3, checkout: 5.2e6, cards: 260e3, prices: 800e3, trip: 6.4e6, map: 2.1e6, trains: 700e3, packing: 90e3, recipes: 260e6, import: 12e6, garden: 1.7e6, water: 340e3, seeds: 60e3, search: 3e6 };
 const tokens = (id, from, to, t) => (TOKENS[id] && t >= from + 3 ? Math.round(TOKENS[id] * Math.min(1, Math.floor((t - from) / 3) * 3 / Math.max(3, to - from))) : null);
 
+// The run so far in figures, counted as the engine counts a real day: a wait still open goes on until now, and the time in
+// which somebody waited has waits at the same time in it once. extra: ms the clocks went on while the run stood still
+export function sampleFigures(t, extra = 0) {
+  const waits = CAST.flatMap(([, , , steps]) => steps.flatMap(([at, status], i) => (status === 'waiting' && at <= t ? [[at * 1000, (steps[i + 1]?.[0] ?? 1e9) <= t ? steps[i + 1][0] * 1000 : t * 1000 + extra]] : []))).sort((a, b) => a[0] - b[0]);
+  let waited = 0, to = 0; for (const [a, b] of waits) { waited += Math.max(0, b - Math.max(a, to)); to = Math.max(to, b); }
+  return { sessions: CAST.filter(([, parent, , steps]) => !parent && steps[0][0] <= t).length, today: { waits: waits.length, longest: Math.max(0, ...waits.map(([a, b]) => b - a)), waited } };
+}
+
 // t: seconds into the run. base: what the wall clock said at t = 0. lap keeps ids of different rounds apart.
 export function sampleState(t, base, lap = 0) {
   const nodes = [];

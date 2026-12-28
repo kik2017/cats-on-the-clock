@@ -1,10 +1,12 @@
 // What only a browser can measure, in the sample run: the tall picture made for clips. It needs Chrome or Edge, and
 // starts an office of its own on a port of its own. Run by check.mjs, or alone: node tools/check-page.mjs
-// One part of it: node tools/check-page.mjs tall (or sound, live, hands, door)
+// One part of it: node tools/check-page.mjs tall (or sound, live, hands, door, card)
 // On a machine that draws slowly everything here comes later, so nothing is looked at after a fixed time: `until` waits for a
 // thing to be there, `comes` for a reading to be right, `frames` for the page to have drawn. To try that: OFFICE_SOFTWARE=1 OFFICE_SLOW=20
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -255,7 +257,39 @@ export async function door(ok) {
   } finally { await engine.drop().catch(() => {}); }
 }
 
-const PARTS = { sound, live, hands, door, tall };
+// The picture to share: what is on it, that names are off until they are ticked, and that the saved file is the picture
+export async function card(ok) {
+  const now = Date.now(), from = new Date(now).setHours(0, 0, 0, 0), person = (id, status, more) => ({ id, parent: null, kind: 'session', app: 'claude', name: 'Private ' + id, status, tool: { name: 'Bash', summary: 'x', since: now }, startedAt: now - 9e5, lastEventAt: now, waitingSince: status === 'waiting' ? now - 65e3 : null, endedAt: null, ...more });
+  const nodes = [person('one', 'working'), person('helper', 'working', { parent: 'one', kind: 'subagent' }), ...Array.from({ length: 6 }, (_, i) => person('w' + i, 'waiting', { waitingSince: now - 6e4 * (i + 1), name: 'Private and rather long name of session ' + i }))];
+  let today = { from, to: now, wait: { ms: 5400e3, count: 14, longestMs: 3725e3, open: 1, openSince: 1 }, down: { ms: 6e5, count: 1, beforeMs: 0 } }; const engine = await standin(58476, { nodes: () => nodes, claude: { hooks: 'installed' }, stats: () => ({ now, sample: false, today }) }), into = fs.mkdtempSync(path.join(os.tmpdir(), 'office-card-'));
+  try {
+    await office(async b => {
+      const S = '__office.share', click = w => b.run(`document.querySelector('#share [data-do=${w}]').click()`), said = () => b.run(S + '.said'), words = async () => (await said()).map(w => w[0]);
+      // every word is on the picture and none stands on another one; SAMPLE lies under them on purpose
+      const tidy = async (w, h) => { const all = await said(); for (const [t, x0, y0, x1, y1] of all) assert(x0 >= 0 && y0 >= 0 && x1 <= w && y1 <= h, `"${t}" runs out of the picture`); const rest = all.filter(a => a[0] !== 'SAMPLE'); rest.forEach((p, i) => rest.slice(i + 1).forEach(q => assert(p[3] <= q[1] + 1 || q[3] <= p[1] + 1 || p[4] <= q[2] + 3 || q[4] <= p[2] + 3, `"${p[0]}" stands on "${q[0]}"`))); };
+      const saved = async (name, w, h) => { await click('save'); const file = path.join(into, name); for (let i = 0; i < 100 && !(fs.existsSync(file) && fs.statSync(file).size > 5e4); i++) await sleep(100); const png = fs.readFileSync(file); assert.deepEqual([png.toString('latin1', 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ['PNG', w, h]); return png.length; };
+      await b.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: into }); const d = new Date(), date = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+      await b.size(1600, 900); await b.go(PAGE); await b.run(`localStorage.setItem('office.welcomed', '1')`); await b.go(PAGE + '?motion'); await until(b, '__office.office.queue.length === 6', 'the cats'); await sleep(500); const asked = engine.asked.length;
+      await press(b, '#btnShare'); await until(b, S + '.said.length > 8', 'the picture'); let w = await words(); for (const t of ['7', 'sessions', 'last 12 hours', '14', 'times a cat queued at my door', '1 h 2 min', 'the longest wait', '1 h 30 min', 'somebody was waiting', 'cats on the clock  © 2026 @waitingonthecat']) assert(w.includes(t), `"${t}" is not on the picture`); assert.equal(w.filter(t => t === 'today').length, 3); assert(w.some(t => /recording since before midnight, 10 min of it not recorded\.$/.test(t)));
+      assert(!w.join().match(/Private|Bash|SAMPLE/), 'a name is on it before anybody ticked the box'); await tidy(1600, 900); await saved(`cats-on-the-clock-${date}-wide.png`, 1600, 900);
+      await click('tall'); assert(!(await words()).join().includes('Private')); await tidy(1080, 1920); await saved(`cats-on-the-clock-${date}-tall.png`, 1080, 1920); assert.match(await b.run(`document.querySelector('#share .note').textContent`), /^Saved as cats-on-the-clock-/);
+      await press(b, '#shareNames'); assert((await words()).join().includes('Private')); await tidy(1080, 1920); await click('wide'); assert((await words()).join().includes('Private')); await tidy(1600, 900);
+      assert.deepEqual([engine.asked.slice(asked).filter(a => !/^GET \/api\/(?:state|stats|setup)$/.test(a)), engine.presses], [[], []]);
+      // closed and opened again: names are off again; without measured waits those figures are left out
+      await click('close'); await comes(() => b.run(S + '.open'), false); today = { from, to: now }; await press(b, '#btnShare'); await until(b, S + '.got', 'the figures'); await comes(async () => (await words()).some(t => /queued|longest|somebody/.test(t)), false); w = await words(); assert(w.includes('sessions') && !w.join().includes('Private'), 'the box for names stays ticked'); await click('close');
+      // the page goes on as before, and nothing of the pictures stays in the graphics memory
+      const memory = () => b.run('(() => { const m = __office.renderer.info.memory; return [m.geometries, m.textures]; })()'), look = () => b.run('__office.camera.position.toArray().map(v => v.toFixed(3)).join()'); await press(b, '#btnShare'); await until(b, S + '.said.length > 3', 'the picture'); await sleep(1200); const [m, c] = [await memory(), await look()]; for (let i = 0; i < 4; i++) await click(i % 2 ? 'wide' : 'tall'); await sleep(200); const after = await memory(); assert(after[0] <= m[0] + 8 && after[1] <= m[1], `pictures stay in the graphics memory: ${m} and ${after}`);      // a few shapes are made when a cat first needs them, and are kept for all assert.equal(await look(), c); 
+      await engine.drop(); await comes(() => b.run(`document.getElementById('source').textContent`), 'DISCONNECTED'); await click('tall'); assert.equal(await b.run(`document.querySelector('#share [data-do=save]').disabled`), true, 'a picture can be made without data');
+      // the sample says so on the room and across the figures, each time over a good part of the width
+      await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); await press(b, '#btnShare'); await until(b, S + '.said.length > 8', 'the picture');
+      for (const [f, W, H, room] of [['wide', 1600, 900, 624], ['tall', 1080, 1920, 1290]]) { await click(f); const marks = (await said()).filter(a => a[0] === 'SAMPLE'); assert(marks.some(a => a[4] <= room + 10 && a[3] - a[1] >= W * 0.2) && marks.some(a => a[2] >= room && a[3] - a[1] >= W * 0.7), f + ': SAMPLE is missing or small'); await tidy(W, H); }
+      await saved(`cats-on-the-clock-sample-${date}-tall.png`, 1080, 1920);
+      ok('the picture to share, wide and tall: measured figures with their periods, no name until the box is ticked, every word in its place, SAMPLE on the room and across the figures; the saved file is the picture, and nothing is sent');
+    });
+  } finally { await engine.drop().catch(() => {}); fs.rmSync(into, { recursive: true, force: true }); }
+}
+
+const PARTS = { sound, live, hands, door, card, tall };
 export async function pageChecks(ok, only) {
   if (only && !Object.hasOwn(PARTS, only)) throw new Error(`there is no part ${only}, only ${Object.keys(PARTS).join(', ')}`);
   if (process.env.OFFICE_NO_BROWSER) return console.log('skip  the checks in a browser: OFFICE_NO_BROWSER is set');

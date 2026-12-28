@@ -86,10 +86,15 @@ function alone() {
   const dir = path.join(root, 'public'), files = fs.readdirSync(dir, { recursive: true }).filter(f => fs.statSync(path.join(dir, f)).isFile());
   // the door window's fallback opens an empty window of the page itself, and that line is the only one of its kind
   const EMPTY = "window.open('', 'your-door',"; assert.equal(fs.readFileSync(path.join(dir, 'door.js'), 'utf8').split(EMPTY).length, 2);
+  // and so is the line that hands the picture to the browser's own downloads: a file made in the page, never an address
+  const FILE = "const at = URL.createObjectURL(blob), a = document.createElement('a'); a.setAttribute('href', at); a.download = this.file(); a.click();"; assert.equal(fs.readFileSync(path.join(dir, 'share.js'), 'utf8').split(FILE).length, 2);
+  
+  const STYLES = "for (const href of ['/style.css', '/door.css']) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.setAttribute('href', href);"; assert(fs.readFileSync(path.join(dir, 'door.js'), 'utf8').includes(STYLES));
+  const EXCEPT = { 'door.js': [EMPTY, STYLES], 'share.js': [FILE] };
   for (const f of files) {
-    const has = fs.readFileSync(path.join(dir, f), 'utf8').replace(f === 'door.js' ? EMPTY : '\0', ''), no = (what, bad) => assert(!bad.test(has), `${f} holds ${what}: ${has.match(bad)?.[0]}`);
-    no('the word', /dashboard/i); no('a web address', /\b(?:https?|wss?):\/\/(?!['"`])/i); no('the address of the engine', /58431|127\.0\.0\.1|localhost/); no('a link', /<a[\s>]|\.href\b|createElement\(\s*['"`]a['"`]|target=/i);
-    no('a way to another page', /window\.open|[^.\w]open\(['"`]|location\.(?:assign|replace)|location\s*=[^=]|<(?:iframe|form|object|embed|meta http)/i); no('a request that is not to the office itself', /fetch\((?!['"`]\/(?:connect|sign)\b)|EventSource\((?!['"`]\/live)|XMLHttpRequest|WebSocket|sendBeacon/);
+    const has = (EXCEPT[f] ?? []).reduce((all, line) => all.replace(line, ''), fs.readFileSync(path.join(dir, f), 'utf8')), no = (what, bad) => assert(!bad.test(has), `${f} holds ${what}: ${has.match(bad)?.[0]}`);
+    no('the word', /dashboard/i); no('a web address', /\b(?:https?|wss?):\/\/(?!['"`])/i); no('a link that is set', /setAttribute\(\s*['"`](?:href|src|action)/); no('the address of the engine', /58431|127\.0\.0\.1|localhost/); no('a link', /<a[\s>]|\.href\b|createElement\(\s*['"`]a['"`]|target=/i);
+    no('a way to another page', /window\.open|[^.\w]open\(['"`]|location\.(?:assign|replace)|location\s*=[^=]|<(?:iframe|form|object|embed|meta http)/i); no('a request that is not to the office itself', /fetch\((?!['"`]\/(?:connect|sign|figures)\b)|EventSource\((?!['"`]\/live)|XMLHttpRequest|WebSocket|sendBeacon/);
     if (f.endsWith('.html')) assert.deepEqual([...has.matchAll(/(?:href|src)="([^"]*)"/g)].map(m => m[1]), ['data:,', '/style.css', '/main.js']);
   }
   // what the server and the engine's keeper say, also in errors that no check brings about
@@ -147,7 +152,7 @@ async function server() {
     TOKENS.forEach(([sent, given], i) => assert.strictEqual(got.find(n => n.name === 'tokens-' + i).tokens, given, 'tokens ' + JSON.stringify(sent))); ok('passes on the token total as a number or nothing, and nothing of what it is made of');
     { const odd = got.find(n => n.tool === 'Bash' && n.name.startsWith('odd')); assert.equal(odd?.name, 'odd ]0;xname \u{1F468}\u200d\u{1F4BB} \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645'); } ok('names lose control characters and those that turn the reading direction, and keep the joiners of emoji and Persian');
     { const cut = got.find(n => n.name.startsWith('ccc')); assert.deepEqual([cut?.name, cut?.tool], ['c'.repeat(79), 't'.repeat(47)]); } ok('a long name is not cut in the middle of an emoji');
-    for (const p of ['/connect', '/connect/preview?tool=claude&action=install', '/live', '/sign']) for (const site of ['cross-site', 'same-site', 'none']) assert.equal(await ask(p, { headers: { 'sec-fetch-site': site } }), 403, p + ' ' + site); assert.equal(await ask('/sign', { headers: { 'sec-fetch-site': 'same-origin' } }), 200); ok('answers nothing but its files to a request that a browser marks as coming from another site');
+    for (const p of ['/connect', '/connect/preview?tool=claude&action=install', '/live', '/sign', '/figures']) for (const site of ['cross-site', 'same-site', 'none']) assert.equal(await ask(p, { headers: { 'sec-fetch-site': site } }), 403, p + ' ' + site); assert.equal(await ask('/sign', { headers: { 'sec-fetch-site': 'same-origin' } }), 200); ok('answers nothing but its files to a request that a browser marks as coming from another site');
     { const held = await Promise.all(Array.from({ length: 49 }, () => new Promise((yes, no) => { const q = http.get({ host: '127.0.0.1', port: 58475, path: '/live', agent: false }, r => { r.resume(); yes(q); }); q.on('error', () => {}); q.on('close', () => no(new Error('refused'))); })));
       assert.equal(await ask('/live'), 503); assert.equal(await ask('/'), 200); held.forEach(q => q.destroy()); await sleep(200); ok('at most 50 pages are served live at once; one more gets the page, but no stream'); }
     // a page elsewhere may ask as often as it likes: what is refused gives its place back at once
@@ -249,6 +254,50 @@ async function door() {
   ok('the door window: how many wait and the first one\'s clock; no name when names are off, no length for a wait that is not known, no clock once the engine has gone');
 }
 
+// the figures for the card and the terminal: what they count, that nothing but numbers comes out, and that what is missing stays missing
+async function facts() {
+  await import('./headless.mjs'); const { figuresOf } = await import('../lib/facts.mjs'), { figures, ticketClock } = await import('../public/share.js'), { sampleFigures } = await import('../public/sample.js'), H = 3600e3;
+  const n = (id, parent, ago, more) => ({ id, parent, kind: 'session', app: 'claude', name: 'SECRET', cwd: 'SECRET', status: 'idle', lastEventAt: NOW - ago, ...more }), state = { now: NOW, nodes: [n('a', null, 0), n('a1', 'a', 0), n('b', null, 13 * H), n('b1', 'b', H), n('c', null, 13 * H), n('w', null, 0, { kind: 'workflow' })] };
+  const day = { from: NOW - 9 * H, to: NOW, wait: { ms: 5e6, count: 14, longestMs: 4e6, open: 1, openSince: 1, SECRET: 1 }, down: { ms: 9e5, count: 2, beforeMs: 3e5 } }, all = figuresOf(state, { sample: false, today: day }, { version: '0.3.0' });
+  assert.deepEqual(all, { sessions: 2, today: { from: day.from, to: NOW, waits: 14, longest: 4e6, waited: 5e6, missing: 9e5, before: 3e5 }, codex: 'none' }); assert(!JSON.stringify(all).includes('SECRET'));
+  assert.deepEqual([figuresOf(null, null).sessions, figuresOf(state, null).today, figuresOf(state, { sample: true, today: day }).today, figuresOf(state, { today: { ...day, wait: { ms: 'x' } } }).today], [null, null, null, null]);
+  assert.deepEqual([figuresOf(state, null, { codex: true, version: '0.3.0' }).codex, figuresOf({ now: NOW, nodes: [n('x', null, 0, { app: 'codex' })] }, null, { version: '0.4.0' }).codex], ['out', 'unsure']);
+  const said = figures({ ...all, codex: 'out' }); assert.deepEqual(said.list.map(l => [l[0], l[2]]), [['2', 'last 12 hours'], ['14', 'today'], ['1 h 6 min', 'today'], ['1 h 23 min', 'today']]); for (const l of said.list) assert.equal(l.length, 3);
+  assert.match(said.notes[0], /^Today: .+ to .+, recording since .+, 10 min of it not recorded\.$/); assert(said.notes.includes('Waits at the same time are counted once in the time somebody was waiting.') && said.notes.includes('Waits of Codex are not counted.'));
+  assert.match(figures({ ...all, today: { ...all.today, before: 0, missing: 0 } }).notes[0], /recording since before midnight\.$/); assert.deepEqual(figures({ sessions: 1, today: null }).list, [['1', 'session', 'last 12 hours']]); assert.deepEqual([figures(null).list, figures({ sessions: null, today: { ...all.today, longest: null, waited: null } }).list.length], [[], 1]);
+  assert.deepEqual([ticketClock({ waitingSince: NOW - 61e3 }, NOW), ticketClock({}, NOW), ticketClock({ waitingSince: NOW - 61e3, waitCut: true }, NOW)], ['01:01', 'waiting', 'since ' + since(NOW - 61e3, NOW)]);
+  // the sample's figures, against its own states a tenth of a second at a time
+  let waited = 0, longest = 0; const times = new Set(); for (let t = 0; t <= 60; t = Math.round((t + 0.1) * 10) / 10) { const w = sampleState(t, NOW).nodes.filter(n => n.status === 'waiting'); if (w.length) waited += 100; for (const x of w) { times.add(x.id + x.waitingSince); longest = Math.max(longest, NOW + t * 1000 - x.waitingSince); } }
+  const f = sampleFigures(60); assert.equal(f.today.waits, times.size); assert(Math.abs(f.today.longest - longest) <= 150 && Math.abs(f.today.waited - waited) <= 400, JSON.stringify([f, longest, waited])); assert(figures(f, true).list.every(l => l[2] === 'sample run'));
+  ok('the figures for the card: sessions, waits, the longest and the time somebody waited, each with its period; what is not known is left out, and nothing but numbers passes');
+}
+
+// the line for a terminal, as the real script prints it: right with an office, and silent without one, whoever answers instead
+async function line() {
+  const { lineOf, isLine } = await import('../lib/facts.mjs'), n = (status, ago, more) => ({ kind: 'session', name: 'SECRET', status, waitingSince: ago === undefined ? null : NOW - ago * 1000, ...more }), of = (...nodes) => lineOf({ now: NOW, nodes });
+  const cases = [[of(), 'all quiet'], [of(n('idle'), n('failed'), n('done')), 'all quiet'], [of(n('working'), n('working'), n('waiting', 250)), '2 working · 1 at door 4m'], [of(n('waiting', 47)), '1 at door 47s'], [of(n('waiting', 3725), n('waiting', 90)), '2 at door 1h02m'], [of(n('waiting', 2.5 * 86400)), '1 at door 2d'], [of(n('waiting')), '1 at door'], [of(n('working'), n('working', undefined, { kind: 'workflow' })), '1 working'], [of(n('waiting', 3600, { waitCut: true })), `1 at door since ${new Date(NOW - 36e5).toTimeString().slice(0, 5)}`], [of(n('waiting', 2 * 86400, { waitCut: true })), '1 at door']];
+  for (const [is, want] of cases) { assert.equal(is, want); assert(isLine(is), is); } assert.equal(lineOf({ now: NOW, nodes: [n('waiting', 50)] }, 20e3), '1 at door 1m'); assert.deepEqual([lineOf(null), lineOf({ nodes: [] }), lineOf({ now: NOW, nodes: 'x' })], ['', '', '']);
+  for (const bad of ['', ' ', 'hello', '2 working\n', '\u001b[31m2 working', '2 working · ', ' · 1 at door', '2 working · 1 at door 4m; rm', '1 at door Private']) assert.equal(isLine(bad), false, JSON.stringify(bad));
+  const run = (port = 58475) => new Promise(yes => { const from = Date.now(), p = spawn(process.execPath, [path.join(root, 'line.mjs')], { env: { ...process.env, OFFICE_PORT: String(port) }, stdio: ['pipe', 'pipe', 'pipe'] }); let out = '', err = ''; p.stdin.on('error', () => {}); p.stdin.write('{"made":"up"}'); p.stdout.setEncoding('utf8').on('data', d => { out += d; }); p.stderr.on('data', d => { err += d; }); p.on('close', code => { p.stdin.destroy(); yes({ out, err, code, ms: Date.now() - from }); }); });
+  const silent = r => { assert.deepEqual([r.out, r.err, r.code], ['', '', 0]); assert(r.ms < 3000, r.ms + ' ms'); };
+  silent(await run());
+  // something else on that port: one that never answers, one that sends orders to the terminal, one that never stops
+  for (const say of [() => {}, (q, r) => r.end('\u001b]0;pwned\u0007 2 working'), (q, r) => { r.write('2 working'); setInterval(() => r.write(' and more'), 5).unref(); }, (q, r) => { r.writeHead(500); r.end('2 working'); }]) { const other = http.createServer(say); await new Promise(r => other.listen(58475, '127.0.0.1', r)); silent(await run()); other.closeAllConnections(); await new Promise(r => other.close(r)); }
+  const { standin } = await import('./standin.mjs'), engine = await standin(58476, { nodes: () => [node('a', null, 'working'), node('b', 'a', 'working'), { ...node('c', null, 'waiting'), name: 'SECRET', waitingSince: Date.now() - 250e3 }] });
+  const app = spawn(process.execPath, [path.join(root, 'server.mjs')], { env: { ...process.env, OFFICE_PORT: '58475', OFFICE_DASHBOARD: 'http://127.0.0.1:58476', OFFICE_START_ENGINE: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  try {
+    await new Promise(r => app.stdout.once('data', r)); const want = '2 working · 1 at door 4m\n';
+    const got = await run(); assert.deepEqual([got.out, got.err, got.code], [want, '', 0]);
+    const ask = headers => new Promise((yes, no) => { http.get({ host: '127.0.0.1', port: 58475, path: '/line', headers }, r => { let t = ''; r.setEncoding('utf8').on('data', d => { t += d; }).on('end', () => yes([r.statusCode, t])); }).on('error', no); });
+    assert.deepEqual([(await ask({ 'sec-fetch-site': 'cross-site' }))[0], (await ask({ 'sec-fetch-site': 'same-site' }))[0], (await ask({ host: 'evil.example' }))[0]], [403, 403, 403]);
+    // with a live page open the office knows already, and ten questions at once are one question to the engine
+    await sleep(1100); let n = engine.asked.length; await Promise.all(Array.from({ length: 10 }, () => ask({}))); assert.equal(engine.asked.length - n, 1);
+    const page = http.get({ host: '127.0.0.1', port: 58475, path: '/live', agent: false }, r => r.resume()); page.on('error', () => {}); await sleep(600); n = engine.asked.length; assert.equal((await run()).out, want); assert.equal(engine.asked.length, n); page.destroy();
+    await engine.drop(); await sleep(1200); silent(await run()); assert.deepEqual(await ask({}), [204, '']);
+  } finally { app.kill(); await engine.drop().catch(() => {}); await new Promise(r => (app.exitCode === null && app.signalCode === null ? app.once('exit', r) : r())); }
+  ok('the line for a terminal: right with an office; nothing at all, no error and no waiting, without one, without an engine, or when another program answers');
+}
+
 // what is worth a sound, and that many events make one
 async function sound() {
   const n = (id, status, more = {}) => ({ id, status, kind: 'session', was: null, waitingSince: status === 'waiting' ? 5 : null, ...more }), ear = new Ear();
@@ -272,5 +321,5 @@ async function sound() {
   ok('sound: off until switched on; a knock, an answer, an end and a failure are heard once each, old news never; 40 events at once make one sound and one more after it');
 }
 
-rules(); marks(); paper(); name(); release(); traces(); await sound(); await door(); card(); list(); alone(); names(); sample(); (await import('./check-walks.mjs')).walks(ok); await server(); await connectChecks(); await (await import('./check-page.mjs')).pageChecks(ok);
+rules(); marks(); paper(); name(); release(); traces(); await sound(); await door(); await facts(); await line(); card(); list(); alone(); names(); sample(); (await import('./check-walks.mjs')).walks(ok); await server(); await connectChecks(); await (await import('./check-page.mjs')).pageChecks(ok);
 console.log('all checks passed');

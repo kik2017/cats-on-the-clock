@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readSettings } from './lib/settings.mjs';
 import { createEngine, TOOLS, ACTIONS } from './lib/engine.mjs';
+import { figuresOf, lineOf } from './lib/facts.mjs';
 
 const HOST = '127.0.0.1';
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -197,6 +198,26 @@ async function connectRoute(req, res, url) {
   return answer(res, 200, await engine.preview(tool, action));
 }
 
+// ---- figures ----------------------------------------------------------------------------------------------
+// For the card that can be shared: numbers and times only. Asked for when that paper opens, never by itself.
+async function figures(res) {
+  const [state, stats, { version, tools }] = await Promise.all([engine.read('/api/state'), engine.read('/api/stats'), engine.status()]);
+  return answer(res, 200, figuresOf(state, stats, { version, codex: !!tools && tools.codex.connected !== 'no' }));
+}
+
+// The line for a terminal. With a live page open the last state is here already; else the engine is asked once, and its answer
+// serves every terminal that asks within a second. No engine: no line.
+let once = null;
+async function line(res) {
+  let text = '';
+  if (up && connected && lastState) text = lineOf(lastState, Date.now() - gotAt);
+  else {
+    if (!once || Date.now() - once.at > 1000) once = { at: Date.now(), state: engine.read('/api/state', 250) };
+    const { at, state } = once, got = await state; text = lineOf(got, got ? Date.now() - at : 0);
+  }
+  res.writeHead(text ? 200 : 204, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' }); res.end(text);
+}
+
 // ---- files ------------------------------------------------------------------------------------------------
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
 const files = new Map();
@@ -217,13 +238,15 @@ const server = http.createServer((req, res) => {
   if (!HOSTS.includes(req.headers.host)) return no(403);
   const url = req.url.split('?')[0];
   // what is not a file is for this page alone. A page elsewhere could not read the answer; it does not get one either
-  if (['/connect', '/connect/preview', '/live', '/sign'].includes(url) && !['same-origin', undefined].includes(req.headers['sec-fetch-site'])) return no(403);
+  if (['/connect', '/connect/preview', '/live', '/sign', '/figures'].includes(url) && !['same-origin', undefined].includes(req.headers['sec-fetch-site'])) return no(403);
   if (['/connect', '/connect/preview'].includes(url) && ['GET', 'POST'].includes(req.method)) {
     return void connectRoute(req, res, url).catch(() => answer(res, 200, { ok: false, error: 'The engine did not answer.' }));
   }
   if (req.method !== 'GET') return no(405);
   if (url === '/live') return pages.size >= MAX_PAGES ? no(503) : live(req, res);
   if (url === '/sign') return answer(res, 200, { sign: settings.sign });
+  if (url === '/line') return ['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site']) ? void line(res).catch(() => res.end()) : no(403);      // none: typed into the address bar
+  if (url === '/figures') return void figures(res).catch(() => answer(res, 200, {}));
   const file = files.get(url);
   if (!file) return no(404);
   fs.readFile(file, (err, body) => {

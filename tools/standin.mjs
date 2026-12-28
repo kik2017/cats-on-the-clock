@@ -2,7 +2,7 @@
 // writes no file at all. Every request it gets is kept in `asked`.
 import http from 'node:http';
 
-export async function standin(port, { nodes = () => [], version = '0.3.0', claude = {}, codex = {}, refuse = null } = {}) {
+export async function standin(port, { nodes = () => [], version = '0.3.0', claude = {}, codex = {}, refuse = null, stats = null } = {}) {
   const own = `http://127.0.0.1:${port}`, token = 'made-up-token', streams = new Set(), asked = [], presses = [];
   const at = {
     version, refuse, folder: null, text: null,      // folder: where an engine from elsewhere lies; text: a preview of one's own
@@ -25,6 +25,7 @@ export async function standin(port, { nodes = () => [], version = '0.3.0', claud
       streams.add(r); r.on('close', () => streams.delete(r)); return;
     }
     if (path === '/api/state') return json(200, state());
+    if (path === '/api/stats' && stats) return json(200, stats());      // without it: an engine that measures nothing
     if (path === '/api/setup' && q.method === 'GET' && at.version) return json(200, { version: at.version, firstRun: true, token, onboarded: false, sample: true, claude: at.claude, codex: at.codex });
     if (path === '/api/setup/preview') { const t = new URLSearchParams(query).get('tool'); return json(200, { file: files[t], exists: t === 'claude' || at.codex.hooks !== 'missing', backup: null, text: at.text ? at.text(texts[t]) : at.folder ? texts[t].replace('C:/office/vendor/engine', at.folder) : texts[t] }); }
     if (q.method === 'POST' && ['/api/setup/hooks', '/api/setup/config'].includes(path)) {

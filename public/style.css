@@ -93,6 +93,11 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--paper); o
 #sheet .row > p.saved, #sheet .row > p.do { margin-top: 7px; color: var(--ink); } #sheet .name { display: block; user-select: all; } #sheet .row > p.bad { margin-top: 9px; padding: 8px 11px; background: var(--red); color: #2a0b12; font-weight: 600; }
 #sheet > .ends { position: sticky; bottom: -18px; margin: 0 -22px -18px; padding: 2px 22px 18px; background: var(--paper); } 
 
+#share { left: 14px; top: calc(var(--under, 44px) + 14px); width: 460px; max-height: calc(100% - var(--under, 44px) - 28px); overflow: auto; padding: 18px 22px; }
+#share h2 { padding-right: 30px; } #share .look { margin-top: 12px; text-align: center; } #share canvas { display: block; width: 100%; height: auto; border-radius: 2px; box-shadow: 0 0 0 1px var(--rule); } #share canvas[hidden] { display: none; } #share.upright canvas { width: auto; max-width: 100%; height: min(520px, 52vh); margin: 0 auto; }
+#share .pick { display: flex; gap: 8px; margin-top: 12px; } #share .pick button { flex: 1; padding: 6px 8px; } #share .pick button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+#share label { display: flex; align-items: center; gap: 9px; margin-top: 12px; cursor: pointer; } #share input { color-scheme: light; width: 17px; height: 17px; margin: 0; accent-color: var(--ink); } #share .note { margin-top: 10px; } #share .ends { margin-top: 12px; }
+
 #staff { right: 14px; top: calc(var(--under, 44px) + 14px); width: 372px; max-height: calc(100% - var(--under, 44px) - var(--floor, 0px) - 28px); padding: 18px 0 0; flex-direction: column; } #staff:not([hidden]) { display: flex; }
 #staff > :not(ul):not(.shut) { margin-left: 18px; margin-right: 18px; } #staff h2 { padding-right: 30px; }
 #staff .note { margin-top: 5px; color: var(--ink); font-weight: 600; }
@@ -129,6 +134,7 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--paper); o
 @media (max-width: 619px) {
   .high header { padding: 10px 14px 0; } .high nav { flex-wrap: wrap; } .high nav button, .high nav summary { padding: 7px 9px; }
   #card { width: calc(100vw - 20px); } #sheet { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 78%; border-radius: 0; }
+  #share { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 78%; border-radius: 0; } #share.upright canvas { height: 34vh; }
   #staff { left: 0; right: 0; top: auto; bottom: var(--floor, 0px); width: auto; max-height: min(78%, calc(100% - var(--under, 44px) - var(--floor, 0px) - 8px)); border-radius: 0; }
 }
 
@@ -142,10 +148,10 @@ body.tall { width: var(--w); transform: translate(0); } .tall #view { width: var
 .tall #btnMenu { display: block; margin-left: auto; padding: 6px 12px; border-radius: 2px; background: var(--bar); color: var(--paper); }
 .tall nav { display: none; position: absolute; right: 0; top: 44px; width: 250px; max-height: calc(var(--sh) * .66); overflow: auto; margin: 0; padding: 6px; background: var(--bar); border-radius: 2px; white-space: normal; } .tall.menu nav { display: grid; } .tall nav button, .tall nav summary { padding: 9px 12px; text-align: left; font-size: 16px; }
 .tall #marks { position: static; width: auto; max-height: none; padding: 6px 12px 10px; }
-.tall :is(#card, #sheet, #staff, #tour) { --sh: calc(var(--h) / var(--u, 1)); --sw: calc(var(--w) / var(--u, 1)); left: 0; right: 0; top: auto; bottom: 0; width: auto; transform: none; border-radius: 0; padding: 16px calc(var(--sw) * .13) calc(var(--sh) * .225) 20px; }
+.tall :is(#card, #sheet, #staff, #share, #tour) { --sh: calc(var(--h) / var(--u, 1)); --sw: calc(var(--w) / var(--u, 1)); left: 0; right: 0; top: auto; bottom: 0; width: auto; transform: none; border-radius: 0; padding: 16px calc(var(--sw) * .13) calc(var(--sh) * .225) 20px; }
 .tall .paper .shut { right: calc(var(--sw) * .13 - 10px); }
 .tall #card .is { margin-right: calc(var(--sw) * -.13); margin-left: -20px; padding: 7px calc(var(--sw) * .13) 7px 20px; }
-.tall #card { padding-top: 14px; } .tall #sheet { max-height: calc(var(--sh) * .62); } .tall #sheet h2 { margin-right: 0; } .tall #sheet h2::after { margin-right: -40px; } .tall #sheet pre { height: 150px; }
+.tall #card { padding-top: 14px; } .tall :is(#sheet, #share) { max-height: calc(var(--sh) * .62); } .tall #share.upright canvas { height: calc(var(--sh) * .22); } .tall #sheet h2 { margin-right: 0; } .tall #sheet h2::after { margin-right: -40px; } .tall #sheet pre { height: 150px; }
 .tall #sheet > .ends { position: static; margin: 0; padding: 2px 0 0; }
 .tall #staff { max-height: calc(var(--sh) * .62); padding-left: 0; padding-right: 0; } .tall #staff > :not(ul):not(.shut) { margin-right: calc(var(--sw) * .13); } .tall #staff li button { padding-right: calc(var(--sw) * .13); }
 .tall #tour { z-index: 6; }

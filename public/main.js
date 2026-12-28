@@ -4,13 +4,15 @@ import { Office } from './office.js';
 import { WIDE, TALL } from './room.js';
 import { Labels } from './labels.js';
 import { arrange, LIMITS, PAPER, tokenText } from './model.js';
-import { sampleState, LENGTH, KEEP, HOLD } from './sample.js';
+import { sampleState, sampleFigures, LENGTH, KEEP, HOLD } from './sample.js';
 import { STATUS, APPS, glyph } from './theme.js';
 import { Card, Staff } from './card.js';
 import { Connect } from './connect.js';
 import { Tour } from './tour.js';
 import { Door, canFloat } from './door.js';
+import { Share, FORMATS, ticketClock } from './share.js';
 import { memory, clock, since, frame } from './marks.js';
+import { scrap } from './shapes.js';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -40,11 +42,11 @@ controls.addEventListener('start', () => { moved = true; glide = null; touchedAt
 controls.addEventListener('change', () => { touchedAt = performance.now(); });
 
 // Where the camera must stand to have all points in the picture, seen from a given side.
-function fit(points, azimuth, elevation, pad, low = false) {   // low: leave spare height above, not below
-  const w = frame.w, h = frame.h, cam = camera.clone(), p = new THREE.Vector3();
+function fit(points, azimuth, elevation, pad, low = false, { w, h } = frame) {   // low: leave spare height above, not below
+  const cam = camera.clone(), p = new THREE.Vector3();
   const dir = new THREE.Vector3(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation));
   const target = points.reduce((s, q) => s.add(q), new THREE.Vector3()).divideScalar(points.length);
-  let far = 80;
+  let far = 80; cam.aspect = w / h;
   for (let i = 0; i < 24; i++) {
     cam.position.copy(target).addScaledVector(dir, far); cam.lookAt(target); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
     let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
@@ -74,7 +76,7 @@ function wanted() {
   const tall = innerWidth / innerHeight < 1;
   const pad = { left: 24, right: 24, top: Math.max(tall ? 170 : 62, document.querySelector('header').offsetHeight + 18), bottom: tall ? 60 : 20 };
   // the picture makes room for a paper that lies on it
-  if (sheet.open && !narrow()) pad.left += leftOf($('sheet'));
+  for (const paper of [sheet, share]) if (paper.open && !narrow()) pad.left += leftOf(paper.el);
   if (staff.open && !narrow()) pad.right += innerWidth - $('staff').getBoundingClientRect().left;      // to the right, as your door is on the left
   if (tour.on) pad.bottom += $('tour').offsetHeight + 6;
   if (view.kind === 'cat') { const box = office.bounds('cat', view.id); if (box) return fit(box, tall ? 0.3 : 0.2, 0.5, { ...pad, right: pad.right + (tour.on || narrow() ? 0 : 200), bottom: pad.bottom + 30 }); }
@@ -99,11 +101,13 @@ function margins() {
   set('--under', document.querySelector('header').offsetHeight); set('--w', frame.w); set('--h', frame.h);
   const u = frame.tall ? String(Math.max(1, frame.w / 600).toFixed(3)) : '1'; if (document.body.style.getPropertyValue('--u') !== u) document.body.style.setProperty('--u', u); set('--floor', tour.on ? innerHeight - $('tour').getBoundingClientRect().top : 0);
 }
+function lens() {      // the canvas and the lens, in the size of the window
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); renderer.setSize(frame.w, frame.h, false);
+  camera.aspect = frame.w / frame.h; camera.updateProjectionMatrix();
+}
 function resize() {
   const w = frame.w, h = frame.h;
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h; camera.updateProjectionMatrix();
+  lens();
   document.body.classList.toggle('tall', frame.tall); document.body.classList.toggle('film', frame.old); document.body.classList.toggle('high', !frame.tall && w / h < 1); menu(false);
   margins();
   if (office.setPlan(frame.tall ? TALL : WIDE)) { sunlight(); office.minRows = mode === 'sample' ? office.plan.back.length : 1; card.close(); lastKey = ''; moved = false; view = { kind: 'home' }; arrangeNow(); for (let i = 0; i < 60; i++) office.update(1 / 30, camera); }
@@ -114,13 +118,13 @@ function resize() {
 addEventListener('resize', resize); new ResizeObserver(() => { margins(); if (!moved && aimed && wanted().position.distanceTo(aimed) > 0.3) look(view.kind, view.id); }).observe(document.querySelector('header'), { box: 'border-box' });      // it grows when its words need another line, and the room makes way
 // in the tall picture the room makes way for a sheet, also when the sheet's words grow
 const sheets = new ResizeObserver(() => { if (frame.tall && !moved && aimed && wanted().position.distanceTo(aimed) > 0.3) look(view.kind, view.id); });
-for (const id of ['card', 'sheet', 'staff', 'tour']) sheets.observe($(id));
+for (const id of ['card', 'sheet', 'staff', 'share', 'tour']) sheets.observe($(id));
 function menu(open) { $('btnMenu').setAttribute('aria-expanded', open); document.body.classList.toggle('menu', open); }
 $('btnMenu').onclick = () => menu($('btnMenu').getAttribute('aria-expanded') !== 'true');
 $('nav').addEventListener('click', e => { if (e.target.closest('button')) menu(false); });
 // the light falls on the whole floor of the plan, no more, so that the shadows stay sharp
-function sunlight() {
-  const p = office.plan, back = p.back.at(-1), z = (p.name === 'tall' ? (back + p.front) / 2 : -1), x = (p.x0 + p.x1) / 2;
+function sunlight(p = office.plan) {
+  const back = p.back.at(-1), z = (p.name === 'tall' ? (back + p.front) / 2 : -1), x = (p.x0 + p.x1) / 2;
   sun.target.position.set(x, 0, z); sun.position.set(x - 15, 24, z + 13); sun.target.updateMatrixWorld();
   Object.assign(sun.shadow.camera, p.name === 'tall' ? { left: -13, right: 13, top: 19, bottom: -19 } : { left: -16, right: 16, top: 13, bottom: -13 }); sun.shadow.camera.updateProjectionMatrix();
 }
@@ -133,7 +137,7 @@ const sampleLimits = { ...LIMITS, keep: KEEP };
 const seated = () => new Set(office.desks.keys());
 
 function start(next, at = 0) {      // at: the second of the sample run to begin with, everyone in place
-  live?.close(); live = null; mode = next; state = null; latest = null; up = false; lostAt = null; everUp = false;
+  share.close(); live?.close(); live = null; mode = next; state = null; latest = null; up = false; lostAt = null; everUp = false;
   office.minRows = mode === 'sample' ? office.plan.back.length : 1;      // the sample keeps the long room throughout
   card.close(); clearTimeout(lostTimer); lostTimer = null;
   office.long = mode === 'sample' ? 40 : 600;      // the sample's minute is short, and so is its long task
@@ -179,7 +183,7 @@ function words() {
   $('lost').hidden = !lost() || sheet.open;
   // an engine that stays away: say what to do, once for each time it goes
   if (!lost()) { clearTimeout(lostTimer); lostTimer = null; if (sheet.open && sheet.why === 'lost') sheet.close(); }
-  else if (lostTimer === null) lostTimer = setTimeout(() => { if (lost() && !sheet.open && !staff.open && !tour.on) sheet.show({ why: 'lost' }); }, 3000);
+  else if (lostTimer === null) lostTimer = setTimeout(() => { if (lost() && !sheet.open && !staff.open && !share.open && !tour.on) sheet.show({ why: 'lost' }); }, 3000);
   if (sheet.open) sheet.draw();
   staff.draw(true);
   if (lost()) $('lostSince').textContent = state ? 'NO DATA SINCE ' + since(state.now, Date.now()) : 'NO DATA YET';
@@ -219,11 +223,12 @@ import('./sound.js').then(({ Ear, Sound, SAYS }) => {
 }).catch(() => {});
 const go = next => { history.replaceState(null, '', next === 'sample' ? '?sample' : './'); start(next); if (next === 'live') greet(); };
 $('btnSample').onclick = () => { const next = mode === 'sample' ? 'live' : 'sample'; if (tour.on) { before = next; tour.stop(); } else go(next); };
-$('btnTour').onclick = () => { if (tour.on) return; sheet.close(); staff.close(); tour.start(); };
-const list = () => { if (staff.open) return staff.close(true); sheet.close(); staff.show(); };
+$('btnTour').onclick = () => { if (tour.on) return; sheet.close(); staff.close(); share.close(); tour.start(); };
+const list = () => { if (staff.open) return staff.close(true); sheet.close(); share.close(); staff.show(); };
+$('btnShare').onclick = () => { if (share.open) return share.close(); if (tour.on) tour.stop(); sheet.close(); staff.close(); card.close(); share.show(); };
 $('btnStaff').onclick = list; $('hidden').onclick = () => { if (!staff.open) list(); };
 addEventListener('keydown', e => { if (e.key.toLowerCase() === 's' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !e.defaultPrevented) list(); });
-$('btnConnect').onclick = $('lostHelp').onclick = () => { if (sheet.open) return sheet.close(); if (tour.on) tour.stop(); staff.close(); sheet.show(); };
+$('btnConnect').onclick = $('lostHelp').onclick = () => { if (sheet.open) return sheet.close(); if (tour.on) tour.stop(); staff.close(); share.close(); sheet.show(); };
 function names(on) { labels.names = on; $('btnNames').setAttribute('aria-pressed', on); office.version++; dirty = true; }
 $('btnNames').onclick = () => { names(!labels.names); if (tour.on) tour.names = labels.names; };      // the tour shows them, but a press during it holds after it too
 $('btnHome').onclick = () => look('home'); $('btnDoor').onclick = () => look('door');
@@ -241,7 +246,7 @@ $('view').addEventListener('dblclick', e => {
 // ---- the papers: a cat's card, the Connect panel, the tour ------------------------------------------------
 const redraw = () => { dirty = true; };
 const card = new Card({ office, labels, camera, redraw, state: () => state, now, mode: () => mode, lost,
-  left: () => (sheet.open && !narrow() ? leftOf($('sheet')) : 0), top: () => document.querySelector('header').offsetHeight, bottom: () => (tour.on ? $('tour').getBoundingClientRect().top + 2 : innerHeight),
+  left: () => (sheet.open && !narrow() ? leftOf($('sheet')) : share.open && !narrow() ? leftOf($('share')) : 0), top: () => document.querySelector('header').offsetHeight, bottom: () => (tour.on ? $('tour').getBoundingClientRect().top + 2 : innerHeight),
   right: () => (staff.open && !narrow() ? $('staff').getBoundingClientRect().left : innerWidth), back: id => staff.focus(id),
   // in a tall picture the card lies at the bottom, so the camera goes where the cat is not under it, and back after
   changed(id) {
@@ -256,10 +261,34 @@ const staff = new Staff({ arranged: () => latest, labels, now, lost, lostAt: () 
 const sheet = new Connect({ mode: () => mode, lost, lostAt: () => (state ? since(state.now, Date.now()) : ''),
   live: () => go('live'), sample: () => go('sample'), tour: () => tour.start(),
   changed: () => { $('btnConnect').setAttribute('aria-pressed', sheet.open); margins(); words(); if (!moved) look(view.kind, view.id); } });
+const share = new Share({ mode: () => mode, lost, ready: () => !!latest, picture, sampleFigures: () => sampleFigures(run.t, run.extra),
+  changed() { $('btnShare').setAttribute('aria-pressed', share.open); margins(); if (!moved) look(view.kind, view.id); } });
 let before = 'live', lostTimer = null, backTo = null;
 const tour = new Tour({ office, labels, names, card, staff, look, spot,
   begin() { before = mode; start('sample', HOLD); run.hold = true; arrangeNow(); },
   end(connect) { if (connect || before === 'sample') { run.hold = false; run.base += run.extra; run.extra = 0; look('home'); if (connect) sheet.show(); } else go(before); } });
+
+// The room for the picture to share: the same people in a room of their own, in the plan that fits its shape, everybody at its
+// place. Drawn once on a canvas of its own size, twice as fine, and gone again before the next picture of the page.
+const paper = document.createElement('canvas');
+function picture(format) {
+  const { w, room: h } = FORMATS[format], plan = format === 'tall' ? TALL : WIDE, one = new Office(false, plan), was = { position: camera.position.clone(), rotation: camera.quaternion.clone() }, at = new THREE.Vector3();
+  one.setSign(office.sign); one.show(arrange(state, now(), seated(), mode === 'sample' ? sampleLimits : LIMITS), { instant: true });
+  office.object.visible = false; scene.add(one.object); sunlight(plan);
+  const pad = format === 'tall' ? { left: 24, right: 24, top: 100, bottom: 60 } : { left: 40, right: 40, top: 40, bottom: 12 }, size = { w, h };
+  const to = format === 'tall' ? fit(one.bounds('home'), 0.05, 0.56, pad, false, size) : fit(one.bounds('home'), 0.16, 0.56, pad, false, size);
+  camera.position.copy(to.position); camera.lookAt(to.target); camera.aspect = w / h; camera.updateProjectionMatrix();
+  for (let i = 0; i < 40; i++) one.update(1 / 30, camera);
+  camera.updateMatrixWorld();
+  renderer.setPixelRatio(1); renderer.setSize(w * 2, h * 2, false); renderer.render(scene, camera);
+  paper.width = w; paper.height = h; const g = paper.getContext('2d'); g.imageSmoothingQuality = 'high'; g.clearRect(0, 0, w, h); g.drawImage(renderer.domElement, 0, 0, w, h);
+  const spot = (x, y, z) => { at.set(x, y, z).project(camera); return { x: (at.x + 1) / 2, y: (1 - at.y) / 2 }; };
+  const tickets = one.queue.map(id => one.cats.get(id)).map(a => ({ ...spot(a.x, 1.38 * a.cat.size, a.z), clock: ticketClock(a.node, now()), name: a.node.name }));
+  const cards = [...one.desks].filter(([id]) => one.cats.get(id)?.lead).map(([id, d]) => ({ ...spot(d.x, 2.05, d.z - 0.6), name: one.cats.get(id).node.name }));
+  scene.remove(one.object); one.clear(); scrap(one.object); office.object.visible = true; sunlight();
+  camera.position.copy(was.position); camera.quaternion.copy(was.rotation); lens(); draw();
+  return { room: paper, tickets, cards };
+}
 
 // where a cat or a desk is on the screen
 function spot({ cat, desk, desks }) {
@@ -284,7 +313,7 @@ $('view').addEventListener('pointermove', e => { if (!e.buttons) $('view').class
 addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented) return;
   // what the keyboard is in goes first
-  if (sheet.open && $('sheet').contains(document.activeElement)) sheet.close(); else if (card.id !== null) card.close(true); else if (staff.open) staff.close(true); else if (sheet.open) sheet.close(); else return;
+  if (sheet.open && $('sheet').contains(document.activeElement)) sheet.close(); else if (share.open && $('share').contains(document.activeElement)) share.close(); else if (card.id !== null) card.close(true); else if (staff.open) staff.close(true); else if (sheet.open) sheet.close(); else if (share.open) share.close(); else return;
   e.preventDefault();
 }, true);
 
@@ -292,7 +321,7 @@ addEventListener('keydown', e => {
 let greeted = false;
 async function greet() {
   await sheet.load();
-  if (mode !== 'live' || greeted || sheet.open || staff.open || tour.on) return;
+  if (mode !== 'live' || greeted || sheet.open || staff.open || share.open || tour.on) return;
   if (sheet.nothing) { greeted = true; sheet.show({ why: 'nothing' }); }
 }
 
@@ -363,7 +392,7 @@ requestAnimationFrame(tick);
 // For the picture script only: hold the clock, run the sample to a moment, choose a view.
 window.__office = {
   seek(t) { held = true; start('sample'); for (let s = 0; s < t; s += 1 / 30) step(1 / 30); },
-  office, camera, controls, card, sheet, staff, tour, door,
+  office, camera, controls, card, sheet, staff, tour, door, share, renderer,
   hold(on = true) { run.hold = on; },
   view(kind, name) { const id = name && [...office.cats].find(([, a]) => a.node.name === name)?.[0]; look(kind, id, true); office.update(1e-6, camera); draw(); return { ...renderer.info.render }; },
   get moving() { return !!glide; },

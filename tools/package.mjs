@@ -30,7 +30,7 @@ export const HOST = `${{ win32: 'win' }[process.platform] ?? process.platform}-$
 export const TARGETS = Object.keys(SUMS);
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Only what runs, the licences, and the two pictures the README shows. settings.json and data/ belong to one computer and never go in; neither do tools and the other pictures.
-const PARTS = ['server.mjs', 'package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'NOTICES.md', 'docs', 'lib', 'public', 'vendor', 'shots/office-whole.png', 'shots/office-tall.png'];
+const PARTS = ['server.mjs', 'line.mjs', 'package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'NOTICES.md', 'docs', 'lib', 'public', 'vendor', 'shots/office-whole.png', 'shots/office-tall.png'];
 const START = { win: ['start-office.cmd'], darwin: ['start-office.command', 'start-office.sh'], linux: ['start-office.sh'] };
 
 const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
