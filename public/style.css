@@ -30,7 +30,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; color: var(--paper); bac
 .ticket.feet { padding: 4px 5px 3px; } .ticket.feet::after { top: auto; bottom: 100%; margin: 0 0 -0.5px -7px; border: 7px solid transparent; border-bottom: 8px solid var(--yellow); border-top: 0; }
 .ticket.cut b { font-size: 15px; line-height: 1.5; } .ticket.plain::after { display: none; }
 
-header { position: fixed; z-index: 2; left: 0; right: 0; top: 0; min-height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 22px; background: var(--bar); }
+header { position: fixed; z-index: 2; left: 0; right: 0; top: 0; min-height: 44px; padding: 0 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 22px; background: var(--bar); }
+/* the line about cats not shown gives way first, down to two lines; if that is not enough, as with wider letters, the buttons go below */
+#hidden:not(:empty) { flex: 1 1 18ch; max-width: max-content; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 #source { padding: 3px 9px 2px; border: 2px solid var(--paper); border-radius: 2px; font-size: 15px; letter-spacing: .14em; }
 #source.sample { border-style: dashed; } #source.disconnected { border-color: var(--red); color: var(--red); }
 #counts { display: flex; gap: 20px; white-space: nowrap; } #counts:empty { display: none; }
@@ -120,8 +122,10 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--paper); o
 #cats { position: relative; z-index: 3; } #cats button { position: fixed; padding: 0; opacity: 0; pointer-events: none; } #cats button:focus-visible { opacity: 1; outline: 3px solid var(--paper); outline-offset: 0; border-radius: 12px; box-shadow: 0 0 0 5px var(--ink); }
 #quiet { padding: 12px 20px; }
 .high header { flex-wrap: wrap; padding: 14px 24px 4px; gap: 8px 22px; } .high nav { margin-left: -9px; width: 100%; }
-@media (max-width: 1279px) { header { flex-wrap: wrap; padding-top: 7px; } nav { width: 100%; margin-left: -6px; } }
-@media (max-width: 1420px) { header { gap: 14px; } #hidden:not(:empty) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } nav button, nav summary { padding: 12px 6px; } }
+@media (min-width: 1280px) { body:not(.tall):not(.high) #source { margin: 8px 0; } }      /* a row is 44 px high, also when there are two */
+@media (max-width: 1279px) { header { padding-top: 7px; } nav { width: 100%; margin-left: -6px; } }
+@media (max-width: 1420px) { header { gap: 0 14px; } nav button, nav summary { padding: 12px 6px; } }
+@media (max-width: 1279px) { header { row-gap: 14px; } }
 @media (max-width: 619px) {
   .high header { padding: 10px 14px 0; } .high nav { flex-wrap: wrap; } .high nav button, .high nav summary { padding: 7px 9px; }
   #card { width: calc(100vw - 20px); } #sheet { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 78%; border-radius: 0; }
