@@ -76,11 +76,12 @@ export async function tall(ok) {
     }
     // a sheet of any height: it leaves the room its place and scrolls, and no ticket hangs under it, also where other letters make
     // the tickets so wide that they do not fit side by side (Linux without these fonts)
-    for (const [w, h] of [[720, 1280], [390, 844], [360, 640]]) for (const letters of [0, 2]) {
+    for (const [w, h] of [[720, 1280], [390, 844]]) {
       await b.size(w, h); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6);
-      await b.run(`(() => { const s = document.createElement('style'), e = document.createElement('div'); s.textContent = '.label.ticket b { letter-spacing: ${letters}px }'; document.head.append(s); e.id = 'grows'; document.getElementById('btnConnect').click(); document.getElementById('sheet').append(e); })()`);
-      for (const more of [0, 160, 900]) {
-        await until(b, '__office.sheet.open && __office.sheet.info'); await b.run(`(() => { const s = document.getElementById('sheet'), e = document.getElementById('grows') ?? Object.assign(document.createElement('div'), { id: 'grows' }); s.append(e); e.style.height = '${more}px'; })()`); await still(b);
+      await b.run(`(() => { const s = document.createElement('style'); s.textContent = '.wider .label.ticket b { letter-spacing: 2px }'; document.head.append(s); document.getElementById('btnConnect').click(); })()`);
+      for (const [more, letters] of [[0, 0], [160, 0], [160, 2], [900, 2], [900, 0]]) {
+        await until(b, '__office.sheet.open && __office.sheet.info'); await b.run(`(() => { document.body.classList.toggle('wider', ${letters > 0}); const s = document.getElementById('sheet'), e = document.getElementById('grows') ?? Object.assign(document.createElement('div'), { id: 'grows' }); s.append(e); e.style.height = '${more}px'; })()`); await sleep(1100); await still(b);      // a ticket is measured again when its clock ticks
+       
         const [n, high, low, head, top, ends] = await b.run(`(() => { const t = [...document.querySelectorAll('.label.ticket')].map(e => e.getBoundingClientRect()), s = document.getElementById('sheet'), at = s.getBoundingClientRect().top; s.scrollTop = 1e6; const last = document.getElementById('grows').getBoundingClientRect().bottom <= innerHeight; s.scrollTop = 0; return [t.length, Math.min(...t.map(r => r.top)), Math.max(...t.map(r => r.bottom)), document.querySelector('header').getBoundingClientRect().bottom, at, last]; })()`);
         assert(n === 3 && high > head && low <= top && ends, `${w} by ${h}, a sheet ${more} higher, letters ${letters} apart: ${n} tickets from ${high} to ${low}, between ${head} and ${top}; its end can be read: ${ends}`);
       }

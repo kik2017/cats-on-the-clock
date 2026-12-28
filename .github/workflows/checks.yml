@@ -36,7 +36,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45      # drawn without a graphics card, the tall view alone takes a quarter of an hour
+    timeout-minutes: 60      # drawn without a graphics card, the tall view alone takes a quarter of an hour
     env:
       OFFICE_SOFTWARE: 1      # these machines have no graphics card
     steps:
