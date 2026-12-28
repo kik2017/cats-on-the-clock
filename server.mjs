@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { readSettings } from './lib/settings.mjs';
 import { createEngine, TOOLS, ACTIONS } from './lib/engine.mjs';
 import { figuresOf, lineOf } from './lib/facts.mjs';
+import { looks } from './lib/look.mjs';
 
 const HOST = '127.0.0.1';
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -62,8 +63,10 @@ export function cleanNode(n) {
     tokens: Number.isFinite(n.tokens?.total) && n.tokens.total >= 0 ? Math.round(n.tokens.total) : null,      // the total, nothing of what it is made of
   };
 }
+const lookFor = looks();
 function cleanState(s) {
-  let nodes = (Array.isArray(s.nodes) ? s.nodes : []).map(cleanNode).filter(Boolean);
+  const raw = Array.isArray(s.nodes) ? s.nodes : [], look = lookFor(raw);
+  let nodes = raw.map(n => { const c = cleanNode(n); if (c) c.look = look.get(n.id) ?? null; return c; }).filter(Boolean);
   if (nodes.length > MAX_NODES) nodes = [...['waiting', 'working'].flatMap(is => nodes.filter(n => n.status === is)), ...nodes.filter(n => n.status !== 'waiting' && n.status !== 'working')].slice(0, MAX_NODES);
   return { now: num(s.now) ?? Date.now(), nodes };
 }

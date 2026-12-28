@@ -145,7 +145,7 @@ async function server() {
     const until = async (what, ms = 9000) => { for (let t = 0; t < ms; t += 50) { if (text.includes(what)) return; await sleep(50); } throw new Error('never saw ' + what); };
     await until('Made-up session');
     assert(!text.includes('SECRET'), 'something private got through'); assert(text.includes('"tool":"Bash"')); assert(!text.includes('s:one'));
-    const fixed = ['id', 'parent', 'was', 'kind', 'app', 'name', 'status', 'tool', 'startedAt', 'endedAt', 'lastEventAt', 'waitingSince', 'waitCut', 'tokens']; for (const l of text.split('\n').filter(l => l.startsWith('data: {"now"')).slice(0, 1)) for (const n of JSON.parse(l.slice(6)).nodes) assert.deepEqual(Object.keys(n), fixed);
+    const fixed = ['id', 'parent', 'was', 'kind', 'app', 'name', 'status', 'tool', 'startedAt', 'endedAt', 'lastEventAt', 'waitingSince', 'waitCut', 'tokens', 'look']; for (const l of text.split('\n').filter(l => l.startsWith('data: {"now"')).slice(0, 1)) for (const n of JSON.parse(l.slice(6)).nodes) assert.deepEqual(Object.keys(n), fixed);
     ok('passes on the tool name but no detail, folder, id or model');
     const got = JSON.parse(text.slice(0, text.lastIndexOf('\n\n')).split('\n').filter(l => l.startsWith('data: {"now"')).at(-1).slice(6)).nodes;
     TOOLS.forEach(([sent, given], i) => { const n = got.find(n => n.name === `tool-${i} codex`); assert(n && 'app' in n); assert.strictEqual(n.app, given, 'app ' + JSON.stringify(sent)); });
@@ -272,6 +272,22 @@ async function facts() {
   ok('the figures for the card: sessions, waits, the longest and the time somebody waited, each with its period; what is not known is left out, and nothing but numbers passes');
 }
 
+// the same project looks the same, today, tomorrow and in the next version, and its name does not leave the server
+async function own() {
+  const { project, lookOf, looks, LOOKS } = await import('../lib/look.mjs'), { Office } = await import('./headless.mjs'), theme = await import('../public/theme.js');
+  for (const [folder, name] of [['C:\\Work\\Bakery', 'bakery'], ['/home/x/bakery/', 'bakery'], ['/x/Bakery/.claude/worktrees/odd-name', 'bakery'], ['C:\\x\\bakery\\.claude\\worktrees\\a\\b', 'bakery'], ['C:\\', null], ['/', null], ['', null], [undefined, null], [7, null]]) assert.equal(project(folder), name, String(folder));
+  assert.deepEqual(['bakery', 'trip-planner', 'cats on the clock', 'api', '\u00fcbung'].map(lookOf), [32, 0, 28, 20, 11]);      // never change these: everybody's cats would look different
+  assert.equal(lookOf(null), null); assert.equal(new Set(Array.from({ length: 2000 }, (_, i) => lookOf('made up ' + i))).size, LOOKS);
+  assert.equal(new Set(Array.from({ length: LOOKS }, (_, i) => JSON.stringify(theme.lookOf(i)))).size, LOOKS); assert.deepEqual([LOOKS, -1, 1.5, null, 'x', undefined].map(theme.lookOf), Array(6).fill(theme.lookOf(null)));
+  const see = looks(), first = see([{ id: 'p:9', appId: '9' }, { id: 'a', cwd: '/x/bakery' }, { id: 'h', parent: 'a', cwd: '/x/other' }, { id: 'hh', parent: 'h' }]); assert.deepEqual([...first.values()], [null, 32, 32, 32]);
+  assert.deepEqual([...see([{ id: 'a', cwd: '/x/bakery/src/deep' }, { id: 'b', cwd: '/elsewhere/BAKERY' }, { id: 'p:9', appId: '9', cwd: '/x/api' }]).values()], [32, 32, 20]); assert.deepEqual([...see([{ id: 'real', appId: '9', cwd: '/x/api/sub' }]).values()], [20]);
+  // in the room: the rug and the neckwear follow the project, not the place; what becomes known later is put right, on the same cat
+  const at = (id, look, parent = null) => ({ id, parent, was: null, kind: parent ? 'subagent' : 'session', app: 'claude', name: id, status: 'working', tool: null, startedAt: NOW, lastEventAt: NOW, waitingSince: null, waitCut: false, tokens: null, endedAt: null, look }), room = new Office(true), put = (...nodes) => room.show(arrange({ now: NOW, nodes }, NOW, new Set(), LIMITS), { instant: true });
+  const wears = id => room.cats.get(id).cat.cloth, rug = id => room.teams.get(id).colour.rug; put(at('one', 7), at('two', 30), at('helper', 30, 'two')); assert.deepEqual([wears('one'), rug('one'), wears('two'), wears('helper'), rug('two')], [7, 7, 30, 30, 30].map((l, i) => theme.lookOf(l)[i === 1 || i === 4 ? 'rug' : 'cloth']));
+  assert.equal(room.cats.get('two').coat, theme.GINGER); const coat = room.cats.get('helper').coat; put(at('two', null), at('helper', null, 'two')); assert.equal(wears('helper'), theme.lookOf(null).cloth); put(at('two', 30), at('helper', 30, 'two')); assert.deepEqual([wears('helper'), rug('two')], [theme.lookOf(30).cloth, theme.lookOf(30).rug]); assert.equal(room.cats.get('helper').coat, coat);
+  ok(`the same project always gets the same one of ${LOOKS} looks, wherever it lies and whoever works in it; the lead stays ginger, and only a number leaves the server`);
+}
+
 // the line for a terminal, as the real script prints it: right with an office, and silent without one, whoever answers instead
 async function line() {
   const { lineOf, isLine } = await import('../lib/facts.mjs'), n = (status, ago, more) => ({ kind: 'session', name: 'SECRET', status, waitingSince: ago === undefined ? null : NOW - ago * 1000, ...more }), of = (...nodes) => lineOf({ now: NOW, nodes });
@@ -304,15 +320,15 @@ async function sound() {
   const hear = (...nodes) => ear.hear(nodes);
   assert.equal(hear(n('a', 'waiting'), n('b', 'working'), n('c', 'failed')), null);      // what was so before the page was opened
   assert.equal(hear(n('a', 'waiting'), n('b', 'working'), n('c', 'failed')), null);
-  assert.equal(hear(n('a', 'waiting'), n('b', 'waiting', { waitingSince: 9 })), 'knock'); assert.equal(hear(n('a', 'working'), n('b', 'waiting', { waitingSince: 9 })), 'done');
+  assert.equal(hear(n('a', 'waiting'), n('b', 'waiting', { waitingSince: 9 })), 'knock'); assert.equal(hear(n('a', 'working'), n('b', 'waiting', { waitingSince: 9 })), 'answered');
   assert.equal(hear(n('a', 'done'), n('b', 'failed')), 'failed'); assert.equal(hear(n('a', 'done')), null); assert.equal(hear(n('a', 'done'), n('b', 'failed')), null);      // gone and back again
   assert.equal(hear(n('a', 'done'), n('x', 'done'), n('y', 'failed')), null); assert.equal(hear(n('a', 'idle'), n('x', 'working')), null);      // old news, and nothing to say
   assert.equal(hear(n('p:1', 'waiting')), 'knock'); assert.equal(hear(n('real', 'waiting', { was: 'p:1' })), null); assert.equal(hear(n('real', 'waiting', { waitingSince: 77 })), 'knock');      // the same cat under its real id; then another wait
   assert.equal(hear(n('w', 'waiting', { kind: 'workflow' })), null);
   ear.forget(); assert.equal(hear(n('z', 'waiting')), null);
   // the whole sample run, a tenth of a second at a time: each sound belongs to a step of the run
-  const by = { knock: 0, done: 0, failed: 0 }, e2 = new Ear(); for (let t = 0; t < LENGTH; t += 0.1) { const k = e2.hear(sampleState(t, 0).nodes); if (k) by[k]++; }
-  assert.equal(by.knock, 3); assert.equal(by.failed, 1); assert(by.done >= 10);
+  const by = { knock: 0, answered: 0, done: 0, failed: 0 }, e2 = new Ear(); for (let t = 0; t < LENGTH; t += 0.1) { const k = e2.hear(sampleState(t, 0).nodes); if (k) by[k]++; }
+  assert.equal(by.knock, 3); assert.equal(by.failed, 1); assert.equal(by.answered, 3); assert(by.done >= 9);
   const all = ['knock', 'failed', 'done'], quiet = new Sound({ context: () => assert.fail('sound was made while it is off') }); all.forEach(k => quiet.tell(k)); assert.deepEqual([quiet.on, quiet.ctx, quiet.played], [false, null, []]);
   const node = () => new Proxy(() => {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : node()), set: () => true, apply: () => node() }), fake = { state: 'running', sampleRate: 100, currentTime: 0, destination: {}, createGain: node, createOscillator: node, createBiquadFilter: node, createBufferSource: node, createBuffer: () => ({ getChannelData: () => [] }) };
   const s = new Sound({ context: () => fake }); s.set(true); await sleep(5); for (let i = 0; i < 40; i++) s.tell(['done', 'failed', 'knock'][i % 3]);
@@ -321,5 +337,5 @@ async function sound() {
   ok('sound: off until switched on; a knock, an answer, an end and a failure are heard once each, old news never; 40 events at once make one sound and one more after it');
 }
 
-rules(); marks(); paper(); name(); release(); traces(); await sound(); await door(); await facts(); await line(); card(); list(); alone(); names(); sample(); (await import('./check-walks.mjs')).walks(ok); await server(); await connectChecks(); await (await import('./check-page.mjs')).pageChecks(ok);
+rules(); marks(); paper(); name(); release(); traces(); await sound(); await door(); await facts(); await line(); await own(); card(); list(); alone(); names(); sample(); (await import('./check-walks.mjs')).walks(ok); await server(); await connectChecks(); await (await import('./check-page.mjs')).pageChecks(ok);
 console.log('all checks passed');

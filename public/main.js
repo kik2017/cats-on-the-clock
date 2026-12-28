@@ -204,11 +204,11 @@ function words() {
 fetch('/sign').then(r => (r.ok ? r.json() : null)).then(r => { if (typeof r?.sign === 'string' && r.sign) { office.setSign(r.sign.slice(0, 40)); dirty = true; if (held) draw(); } }).catch(() => {});
 $('marks').innerHTML = Object.keys(STATUS).map(s => `<span>${glyph(s)}${s === 'waiting' ? 'waiting for you' : s}</span>`).join('') +
   '<hr>' + Object.entries(APPS).map(([k, name]) => `<span><i class="plate ${k}"></i>runs in ${name}</span>`).join('') + '<small>On the front of its desk, and in words on its card or ticket</small><hr>' +
-  `<span class="heard"><b>Paper on a desk</b>: tokens that session has used, also those read from a cache. One bundle: up to ${tokenText(PAPER[0]).slice(6)}. Each one more: ten times as many, up to five</span><small>No paper: no figure yet</small>` + '<hr><small>Press S for the staff list</small>';
+  `<span class="heard"><b>Paper on a desk</b>: tokens that session has used, also those read from a cache. One bundle: up to ${tokenText(PAPER[0]).slice(6)}. Each one more: ten times as many, up to five</span><small>No paper: no figure yet</small><hr><span class="heard"><b>Rug and collar</b>: the same project always has the same</span>` + '<hr><small>Press S for the staff list</small>';
 $('key').lastElementChild.insertAdjacentHTML('beforeend', '<small id="credit">© 2026 @waitingonthecat · MIT</small>');
 // ---- sound --------------------------------------------------------------------------------------------------
 // Off until it is switched on. An office that was started before it had sound has no such file: then there is no switch.
-import('./sound.js').then(({ Ear, Sound, SAYS }) => {
+import('./sound.js').then(({ Ear, Sound, SETS }) => {
   const b = $('btnSound');
   ear = new Ear(); if (state) ear.hear(state.nodes);
   const changed = () => {
@@ -216,9 +216,12 @@ import('./sound.js').then(({ Ear, Sound, SAYS }) => {
     b.setAttribute('aria-pressed', sound.on); b.textContent = waits ? 'Sound: click the page' : 'Sound';
     b.title = !sound.on ? 'Sound is off' : waits ? 'Sound is on. The browser lets this page be heard after your first click on it' : 'Sound is on. The Key says what you hear';
   };
-  sound = window.__office.sound = new Sound({ on: memory.get('sound') === 'on', changed: () => changed() });
+  sound = window.__office.sound = new Sound({ on: memory.get('sound') === 'on', voice: memory.get('sounds') ?? 'notes', changed: () => changed() });
   b.onclick = () => { if (sound.on && !sound.ready) return sound.start(); sound.set(!sound.on); memory.set('sound', sound.on ? 'on' : 'off'); };
-  $('marks').insertAdjacentHTML('beforeend', '<hr>' + Object.values(SAYS).map(([what, when]) => `<span class="heard"><b>${what}</b>: ${when}</span>`).join('') + '<small>Sound is off until you switch it on. Several at once make one sound</small>');
+  $('marks').insertAdjacentHTML('beforeend', '<hr><div id="sounds"></div>');
+  const list = () => { $('sounds').innerHTML = `<span class="sets" role="group" aria-label="Which sounds">${Object.entries(SETS).map(([id, s]) => `<button data-set="${id}" aria-pressed="${sound.voice === id}">${s.name}</button>`).join('')}</span>` + SETS[sound.voice].says.map(([what, when]) => `<span class="heard"><b>${what}</b>: ${when}</span>`).join('') + '<small>Sound is off until you switch it on. Several at once make one sound</small>'; };
+  $('sounds').onclick = e => { const id = e.target.dataset?.set; if (!id) return; sound.choose(id); memory.set('sounds', id); list(); $('sounds').querySelector(`[data-set=${id}]`).focus({ preventScroll: true }); };
+  list();
   b.hidden = false; changed();
 }).catch(() => {});
 const go = next => { history.replaceState(null, '', next === 'sample' ? '?sample' : './'); start(next); if (next === 'live') greet(); };

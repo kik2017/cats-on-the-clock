@@ -6,7 +6,7 @@ import { Room, WIDE, DOOR, SIGN } from './room.js';
 import { bundles } from './model.js';
 import { Floor, parked, over, where, TICK } from './nav.js';
 import { part, mesh, merge, box, rod, hash, scrap } from './shapes.js';
-import { TEAMS, LINE, GINGER, COATS } from './theme.js';
+import { lookOf, LINE, GINGER, COATS } from './theme.js';
 
 const COL = [1.36, 3.22], ROWS = [0.32, 2.72];
 // eight desk places in a team: first one row in front of the lead, so that nobody sits hidden behind another
@@ -21,6 +21,8 @@ function rugFor(team) {
   return { x0: Math.min(-1.1, ...p.map(q => q.x - 0.72)) - M, x1: Math.max(1.1, ...p.map(q => q.x + 0.72)) + M, z0: LEAD.z - 1.15, z1: Math.max(LEAD.z + 0.9, ...p.map(q => q.z + 0.80)) + M };
 }
 
+// how far each layer of a rug reaches over its size, sideways and in depth: the edge, the rug, then the trim and the rug inside it
+const EDGES = [[[0.11, 0.11], [0, 0]], [[0.11, 0.11], [0, 0], [-0.13, -0.13], [-0.2, -0.2]], [[0.11, 0.11], [0, 0], [-0.12, 0], [-0.3, 0]]];
 const STRETCH = 1.8, GLANCE = 1.7;      // seconds
 
 export class Office {
@@ -77,17 +79,19 @@ export class Office {
     for (const { node } of people.values()) if (node.was && !this.cats.has(node.id) && this.cats.has(node.was)) this.rename(node.was, node.id);
 
     // team areas
-    const wanted = new Set(arranged.teams.map(t => t.lead.id));
-    for (const [id, t] of this.teams) if (!wanted.has(id)) { scrap(t.group); this.teams.delete(id); }
+    const wanted = new Map(arranged.teams.map(t => [t.lead.id, t.lead.look ?? null]));
+    for (const [id, t] of this.teams) if (wanted.get(id) !== t.look) { scrap(t.group); this.teams.delete(id); }      // gone, or its project has only now become known: then it gets its own rug
     for (const t of arranged.teams) if (!this.teams.has(t.lead.id)) {
       const used = new Set([...this.teams.values()].map(x => x.slot)), slot = this.plan.slots.findIndex((_, i) => !used.has(i));
       if (slot < 0) continue;
-      const colour = TEAMS[slot], group = new THREE.Group(), s = this.plan.slots[slot];
+      const look = t.lead.look ?? null, colour = lookOf(look), group = new THREE.Group(), s = this.plan.slots[slot];
       group.position.set(s.x, 0, s.z);
       const rug = [mesh([part(box(1, 0.02, 1), colour.edge, [0, 0.010, 0])], { cast: false }), mesh([part(box(1, 0.024, 1), colour.rug, [0, 0.012, 0])], { cast: false })];
+      // the trim is the rug again with something lighter or darker showing at its border
+      if (colour.trim) rug.push(mesh([part(box(1, 0.0275, 1), colour.trim === 1 ? colour.cloth : LINE, [0, 0.01375, 0])], { cast: false }), mesh([part(box(1, 0.031, 1), colour.rug, [0, 0.0155, 0])], { cast: false }));
       group.add(...rug);
       this.object.add(group);
-      this.teams.set(t.lead.id, { slot, colour, places: new Map(), group, rug, size: null, lines: null, key: '', grow: 0 });
+      this.teams.set(t.lead.id, { slot, look, colour, places: new Map(), group, rug, size: null, lines: null, key: '', grow: 0 });
     }
     this.room.setRows(this.rows);
     if (instant || this.calm) { this.room.back = this.room.want; this.room.place(); }
@@ -154,20 +158,21 @@ export class Office {
   // cat, same place, other coat, size and neckwear.
   dress(id, a, p) {
     const team = p.team && this.teams.get(p.team.lead.id);
-    if (a.cat.lead === !!p.lead && (!team || a.team === team)) return;
-    const { cat, coat } = this.newCat(id, p), was = a.cat;
+    if (a.cat.lead === !!p.lead && (!team || a.team === team) && a.cat.cloth === this.cloth(p)) return;
+    const same = a.cat.lead === !!p.lead && (!team || a.team === team), { cat, coat } = this.newCat(id, p, same && a.coat), was = a.cat;
     cat.now = was.now; cat.step = was.step; cat.place = was.place; this.object.remove(was.object);
     Object.assign(a, { cat, coat, team: team ?? a.team, lead: !!p.lead }); if (a.phase === 'walk') { a.stale = true; a.ask = 0; }
   }
 
-  newCat(id, p) {
+  cloth(p) { return lookOf((p.team?.lead ?? p.node).look).cloth; }
+  newCat(id, p, keep) {      // keep: a coat it has already
     const team = p.team && this.teams.get(p.team.lead.id), lead = !!p.lead;
     let coat = GINGER;
-    if (!lead) {
+    if (keep) coat = keep; else if (!lead) {
       const used = new Set([...this.cats.values()].filter(a => a.team === team && a.coat !== GINGER).map(a => a.coat)), first = hash(id) % COATS.length;
       coat = COATS.map((_, i) => COATS[(first + i) % COATS.length]).find(c => !used.has(c)) ?? COATS[first];
     }
-    const cat = new Cat(coat, (team?.colour ?? { cloth: '#6B7285' }).cloth, lead, (hash(id) % 1000) / 160);
+    const cat = new Cat(coat, this.cloth(p), lead, (hash(id) % 1000) / 160);
     this.object.add(cat.object);
     // out: behind the staff door, one after the other. at: the place it has. track: where it is on the floor, when
     return { id, cat, coat, team, lead, x: this.plan.door, y: 0, z: this.room.want - 1.0, yaw: 0, phase: 'out', goal: null, at: null, track: null, hop: 0, ask: 0, stuck: 0 };
@@ -342,7 +347,7 @@ export class Office {
       const want = rugFor(T), now = T.size ??= { x0: -0.5, x1: 0.5, z0: -2.5, z1: -1.5 }, by = this.calm || T.still ? 1 : Math.min(1, dt * 4);
       for (const k in want) now[k] += (want[k] - now[k]) * by;
       T.still = false;
-      T.rug.forEach((m, i) => { const e = i ? 0 : 0.11; m.scale.set(now.x1 - now.x0 + e * 2, 1, now.z1 - now.z0 + e * 2); m.position.set((now.x0 + now.x1) / 2, 0, (now.z0 + now.z1) / 2); });
+      T.rug.forEach((m, i) => { const [x, z] = EDGES[T.colour.trim][i]; m.scale.set(now.x1 - now.x0 + x * 2, 1, now.z1 - now.z0 + z * 2); m.position.set((now.x0 + now.x1) / 2, 0, (now.z0 + now.z1) / 2); });
     }
     this.door = Math.max(0, this.door - dt);
     if (!this.calm) scrollCode(t);

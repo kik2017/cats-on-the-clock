@@ -31,6 +31,10 @@ const CAST = [
 // All run in Claude but these: a team of Codex's own, and two Codex helpers under a Claude lead.
 const CODEX = new Set(['garden', 'water', 'seeds', 'packing', 'prices']);
 
+// How each project looks: the number that a real one gets from its name. Two of the rugs are trimmed
+const LOOK = { bakery: 0, trip: 25, recipes: 14, garden: 3 };
+const lookOf = id => { let at = id; for (let up; (up = CAST.find(c => c[0] === at)[1]); at = up); return LOOK[at]; };
+
 // Made-up token totals: what each has used by the end of the run. It grows from its first step on, a little every three
 // seconds. One has no figure, as it can happen with real ones: its desk stays without paper.
 const TOKENS = { bakery: 31e6, hours: 1.4e6, menu: 420e3, checkout: 5.2e6, cards: 260e3, prices: 800e3, trip: 6.4e6, map: 2.1e6, trains: 700e3, packing: 90e3, recipes: 260e6, import: 12e6, garden: 1.7e6, water: 340e3, seeds: 60e3, search: 3e6 };
@@ -54,7 +58,7 @@ export function sampleState(t, base, lap = 0) {
     nodes.push({
       id: id + lap, parent: parent && parent + lap, was: null, kind: parent ? 'subagent' : 'session', app: CODEX.has(id) ? 'codex' : 'claude', name, status, tool: tool ?? null,
       startedAt: base + steps[0][0] * 1000, endedAt: ended ? base + at * 1000 : null, lastEventAt: base + at * 1000,
-      waitingSince: status === 'waiting' ? base + at * 1000 : null, waitCut: false, tokens: tokens(id, steps[0][0], steps.at(-1)[0], t),
+      waitingSince: status === 'waiting' ? base + at * 1000 : null, waitCut: false, look: lookOf(id), tokens: tokens(id, steps[0][0], steps.at(-1)[0], t),
     });
   }
   return { now: base + t * 1000, nodes };

@@ -25,6 +25,22 @@ export const TEAMS = [
 ];
 export const LINE = '#E8DDC7';
 
+// The look of a project: one of twelve pairs of a rug and a neckwear colour, and one of three ways the rug is trimmed. The number
+// comes from the project's name (lib/look.mjs), so the same project looks the same every day. None of the colours is a state's.
+const MORE = [
+  { rug: '#6F9391', edge: '#5B7F7D', cloth: '#1F6E70' },   // lagoon
+  { rug: '#B08F87', edge: '#9A7971', cloth: '#A8576A' },   // rosewood
+  { rug: '#8A84A0', edge: '#756F8B', cloth: '#51498C' },   // iris
+  { rug: '#A6A078', edge: '#908A63', cloth: '#7A7327' },   // olive
+  { rug: '#7C7F84', edge: '#686B70', cloth: '#3C434C' },   // slate
+  { rug: '#B39A6E', edge: '#9C8459', cloth: '#9A6A1C' },   // ochre
+  { rug: '#83A08F', edge: '#6E8B7A', cloth: '#3F8F78' },   // mint
+  { rug: '#95717C', edge: '#7F5D68', cloth: '#74304A' },   // plum
+];
+const PAIRS = [...TEAMS, ...MORE], NEUTRAL = { rug: '#9B958A', edge: '#868075', cloth: '#6B7285', trim: 0 };
+export const TRIMS = 3;      // plain, a line all round, a band at each end
+export const lookOf = n => (Number.isInteger(n) && n >= 0 && n < PAIRS.length * TRIMS ? { ...PAIRS[n % PAIRS.length], trim: Math.floor(n / PAIRS.length) } : NEUTRAL);
+
 // the lead is always the ginger one; the others get the first coat their team is not using yet
 export const GINGER = { fur: '#F7A340', dark: '#D9761C', pale: '#FFE6C4', paw: '#FFE6C4', eye: '#1C1512', stripes: true };
 export const COATS = [
