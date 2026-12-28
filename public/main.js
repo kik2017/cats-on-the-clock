@@ -9,6 +9,7 @@ import { STATUS, APPS, glyph } from './theme.js';
 import { Card, Staff } from './card.js';
 import { Connect } from './connect.js';
 import { Tour } from './tour.js';
+import { Door, canFloat } from './door.js';
 import { memory, clock, since, frame } from './marks.js';
 
 const $ = id => document.getElementById(id);
@@ -171,9 +172,9 @@ function arrangeNow() {
   words(); dirty = true;
 }
 
+const label = () => (lost() ? 'DISCONNECTED' : mode === 'sample' ? 'SAMPLE' : up && state ? 'LIVE' : 'CONNECTING');
 function words() {
-  const src = $('source'), label = lost() ? 'DISCONNECTED' : mode === 'sample' ? 'SAMPLE' : up && state ? 'LIVE' : 'CONNECTING';
-  src.className = label.toLowerCase(); src.lastElementChild.textContent = label;
+  const src = $('source'); src.className = label().toLowerCase(); src.lastElementChild.textContent = label();
   document.body.classList.toggle('lost', lost());
   $('lost').hidden = !lost() || sheet.open;
   // an engine that stays away: say what to do, once for each time it goes
@@ -295,12 +296,29 @@ async function greet() {
   if (sheet.nothing) { greeted = true; sheet.show({ why: 'nothing' }); }
 }
 
+// ---- the door window --------------------------------------------------------------------------------------------
+const door = new Door({ calm,
+  see: () => ({ label: label(), lost: lost(), last: state?.now ?? null, waiting: latest?.counts.waiting ?? 0, first: latest?.queue[0] ?? null, names: labels.names, now: now() }),
+  cat(id) { const a = office.cats.get(id); return a ? { coat: a.coat, cloth: a.cat.cloth, lead: a.lead, seed: a.cat.seed } : null; },
+  forward: () => window.focus(),
+  pass() { const at = performance.now(); if (held || at - last < 1000) return; const dt = Math.min(5, (at - last) / 1000); last = at; pass(dt); arrangeNow(); },
+  changed() { $('btnWindow').setAttribute('aria-pressed', door.open); } });
+$('btnWindow').onclick = async () => {
+  if (door.open) return door.close();
+  const b = $('btnWindow'), how = await door.show();
+  b.title = how === 'blocked' ? 'The browser did not let the window open. Allow pop-ups for this page and try again' : canFloat() ? 'Your door in a small window that stays on top of the others' : 'Your door in a small window. This browser cannot keep it on top of the others';
+  if (how === 'blocked') { b.textContent = 'Door window: blocked'; setTimeout(() => { b.textContent = 'Door window'; }, 6000); }
+};
+if (!canFloat()) $('btnWindow').title = 'Your door in a small window. This browser cannot keep it on top of the others';
+
 // ---- time -------------------------------------------------------------------------------------------------
+function pass(dt) {      // the sample's clock
+  if (mode !== 'sample') return;
+  if (run.hold) run.extra += dt * 1000; else run.t += dt;
+  if (run.t >= LENGTH) { run.t -= LENGTH; run.lap++; run.base += LENGTH * 1000; }
+}
 function step(dt) {
-  if (mode === 'sample') {
-    if (run.hold) run.extra += dt * 1000; else run.t += dt;
-    if (run.t >= LENGTH) { run.t -= LENGTH; run.lap++; run.base += LENGTH * 1000; }
-  }
+  pass(dt);
   arrangeEvery -= dt;
   if (arrangeEvery <= 0) { arrangeEvery = mode === 'sample' ? 0.1 : 1; arrangeNow(); }
   office.update(dt, camera);
@@ -345,7 +363,7 @@ requestAnimationFrame(tick);
 // For the picture script only: hold the clock, run the sample to a moment, choose a view.
 window.__office = {
   seek(t) { held = true; start('sample'); for (let s = 0; s < t; s += 1 / 30) step(1 / 30); },
-  office, camera, controls, card, sheet, staff, tour,
+  office, camera, controls, card, sheet, staff, tour, door,
   hold(on = true) { run.hold = on; },
   view(kind, name) { const id = name && [...office.cats].find(([, a]) => a.node.name === name)?.[0]; look(kind, id, true); office.update(1e-6, camera); draw(); return { ...renderer.info.render }; },
   get moving() { return !!glide; },

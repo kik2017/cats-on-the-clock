@@ -79,7 +79,7 @@ export async function browser() {
     if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') log.push(m.params.entry.text + ' ' + (m.params.entry.url ?? ''));
     if (w) { waiting.delete(m.id); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result); }
   };
-  const send = (method, params = {}) => new Promise((ok, no) => { const id = ++next; waiting.set(id, { ok, no }); ws.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}, sessionId) => new Promise((ok, no) => { const id = ++next; waiting.set(id, { ok, no }); ws.send(JSON.stringify({ id, method, params, sessionId })); });      // sessionId: another window of this browser
   await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable');
   if (process.env.OFFICE_SLOW) await send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.OFFICE_SLOW) });      // 20: as slow as a small machine without a graphics card
   return {

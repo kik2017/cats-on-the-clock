@@ -1,6 +1,6 @@
 // What only a browser can measure, in the sample run: the tall picture made for clips. It needs Chrome or Edge, and
 // starts an office of its own on a port of its own. Run by check.mjs, or alone: node tools/check-page.mjs
-// One part of it: node tools/check-page.mjs tall (or sound, live, hands)
+// One part of it: node tools/check-page.mjs tall (or sound, live, hands, door)
 // On a machine that draws slowly everything here comes later, so nothing is looked at after a fixed time: `until` waits for a
 // thing to be there, `comes` for a reading to be right, `frames` for the page to have drawn. To try that: OFFICE_SOFTWARE=1 OFFICE_SLOW=20
 import assert from 'node:assert/strict';
@@ -219,7 +219,43 @@ export async function hands(ok) {
   } finally { await engine.drop(); }
 }
 
-const PARTS = { sound, live, hands, tall };
+// The door window: what it shows, that it is cheap, that it is there while its page is hidden, and where a click leads
+export async function door(ok) {
+  const since = Date.now() - 65e3, person = (id, status, more) => ({ id, parent: null, kind: 'session', app: 'claude', name: 'Made-up ' + id, status, tool: null, startedAt: since - 9e5, lastEventAt: since, waitingSince: status === 'waiting' ? since : null, endedAt: null, ...more });
+  let nodes = [person('a', 'working'), person('b', 'working')], calls = 0; const engine = await standin(58476, { nodes: () => nodes, claude: { hooks: 'installed' } });
+  try {
+    await office(async b => {
+      const gesture = code => b.send('Runtime.evaluate', { expression: code + '; 1', userGesture: true, awaitPromise: true }), toggle = () => gesture(`document.getElementById('btnWindow').click()`), D = '__office.door', says = () => b.run(`${D}.says?.innerText.replace(/\\s+/g, ' ').trim()`), label = () => b.run(`${D}.label?.textContent`);
+      const windows = async () => (await b.send('Target.getTargets')).targetInfos.filter(t => t.type === 'page' && t.url === 'about:blank');
+      await b.size(1600, 900); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); const before = (await b.run(`__office.view('home')`)).calls;
+      assert.equal(await b.run(D + '.open'), false); await toggle(); await until(b, D + '.drawn > 2', 'the door window');
+      const floats = await b.run(D + '.floats'); assert.equal(floats, await b.run(`typeof documentPictureInPicture === 'object'`), 'a browser that can keep it on top was not asked to'); assert.equal(await b.run(`document.getElementById('btnWindow').getAttribute('aria-pressed')`), 'true');
+      assert.equal(await label(), 'SAMPLE'); assert.match(await says(), /^3 waiting for you 00:\d\d Opening hours Claude$/);
+      const [mine, ticket] = await b.run(`[${D}.says.querySelector('.ticket b').textContent, [...document.querySelectorAll('.label.ticket')].find(e => e.textContent.includes('Opening hours')).querySelector('b').textContent].map(t => Number(t.slice(-2)))`); assert(Math.abs(mine - ticket) <= 1, `the door window says ${mine}, the ticket ${ticket}`);
+      await press(b, '#btnNames'); await comes(async () => (await says()).includes('Opening'), false, 'a hidden name stands in the door window'); await press(b, '#btnNames');
+      // cheap: a small part of what the room takes, twelve pictures a second at most, and the room itself draws what it drew
+      calls = await b.run(D + '.renderer.info.render.calls'); assert(calls > 5 && calls < 60 && calls * 10 < before, `the door window takes ${calls} draw calls, the room ${before}`); assert.equal((await b.run(`__office.view('home')`)).calls, before, 'the room draws more while the door window is open');
+      const n = await b.run(D + '.drawn'); await sleep(3000); const drew = await b.run(D + '.drawn') - n; assert(drew <= 40, drew + ' pictures in three seconds');
+      // nobody waits: a door, and nothing to draw again
+      await b.run('__office.hold(false)'); await seek(b, 10); await comes(says, 'Nobody is waiting'); await sleep(600); const still = await b.run(D + '.drawn'); await sleep(1500); assert.equal(await b.run(D + '.drawn'), still, 'a quiet door is drawn again and again');
+      await toggle(); await comes(() => b.run(D + '.open'), false); await comes(async () => (await windows()).length, 0, 'the window stays');
+      // the live office behind another tab: a cat comes to the door, and a click on the window brings the office forward
+      await b.run(`localStorage.setItem('office.welcomed', '1')`); await b.go(PAGE + '?motion'); await until(b, '__office.office.cats.size === 2', 'two cats'); await toggle(); await comes(says, 'Nobody is waiting'); assert.equal(await label(), 'LIVE');
+      const [door] = await windows(), other = await b.send('Target.createTarget', { url: 'about:blank#other' }), front = () => b.run('document.visibilityState'); await b.send('Target.activateTarget', other); await comes(front, 'hidden');
+      nodes = [person('a', 'waiting'), person('b', 'working')]; engine.push(); await until(b, `/^1 waiting for you 01:\\d\\d Made-up a Claude$/.test(${D}.says.innerText.replace(/\\s+/g, ' ').trim())`, 'the cat at the door'); const sent = engine.asked.length;
+      const { sessionId } = await b.send('Target.attachToTarget', { targetId: door.targetId, flatten: true }); for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x: 60, y: 120, button: 'left', clickCount: 1 }, sessionId);
+      await comes(front, 'visible', 'a click does not bring the office forward'); assert.deepEqual([engine.asked.slice(sent), engine.presses], [[], []], 'the click asked for something');
+      await engine.drop(); await comes(label, 'DISCONNECTED'); assert.match(await says(), /^No data since \d\d:\d\d$/); await engine.listen(); await comes(label, 'LIVE');
+      // the sample goes on while its page is behind another one
+      await b.go(PAGE + '?sample&motion'); await comes(async () => (await windows()).length, 0, 'the window outlives its page'); await toggle(); await until(b, D + '.drawn', 'the door window'); await b.run('window.requestAnimationFrame = () => 0'); await sleep(1500); const t = await b.run('__office.stats().t'); await sleep(2500); assert(await b.run('__office.stats().t') > t + 1, 'the sample stands still while its page draws nothing'); await toggle();
+      // a browser that cannot keep it on top: an ordinary window that says so
+      await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); await b.run(`Object.defineProperty(window, 'documentPictureInPicture', { value: undefined }); 1`); await toggle(); await until(b, D + '.drawn', 'the ordinary window'); assert.equal(await b.run(D + '.floats'), false); assert.equal(await b.run(`${D}.win.document.getElementById('plain').textContent`), 'This browser cannot keep it on top.'); await comes(label, 'SAMPLE'); await toggle(); await comes(() => b.run(D + '.open'), false);
+      ok(`the door window: ${floats ? 'on top of the others' : 'an ordinary window, as this browser cannot keep one on top'}; the first cat, how many wait, its clock, and no name when names are off; right while its page is hidden; a click brings the office forward and asks for nothing; ${calls} draw calls against the room's ${before}, and none while nobody waits`);
+    });
+  } finally { await engine.drop().catch(() => {}); }
+}
+
+const PARTS = { sound, live, hands, door, tall };
 export async function pageChecks(ok, only) {
   if (only && !Object.hasOwn(PARTS, only)) throw new Error(`there is no part ${only}, only ${Object.keys(PARTS).join(', ')}`);
   if (process.env.OFFICE_NO_BROWSER) return console.log('skip  the checks in a browser: OFFICE_NO_BROWSER is set');

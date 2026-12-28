@@ -65,6 +65,19 @@ function doorway(width, height, { leaf, frame, inside, thick = 0.14, panes = fal
   return { object: o, hinge, open: 0, beyond };
 }
 
+// your office from outside: a front with the door in it and YOU over it. The room has it, and so has the door window
+export function yourFront() {
+  const w = 4.0, yw = 1.42, yh = 1.95, yH = 2.12, HALF = 1.05, front = new THREE.Group();
+  const q = [], side = (w - yw) / 2;
+  for (const s of [-1, 1]) { const x = s * (w + yw) / 4; q.push(part(box(side, HALF, 0.16), PAINT.dado, [x, HALF / 2, -0.08]), part(box(side, yH - HALF, 0.16), PAINT.wall, [x, (yH + HALF) / 2, -0.08]), part(box(side, 0.055, 0.21), PAINT.petrol, [x, HALF, -0.075]), part(box(side, 0.13, 0.21), PAINT.petrol, [x, 0.065, -0.075]), part(box(side, 0.06, 0.2), PAINT.petrol, [x, yH + 0.03, -0.08])); }
+  front.add(mesh(q));
+  const door = doorway(yw, yh, { leaf: PAINT.petrol, frame: PAINT.petrolDeep, inside: '#F3E2B8', thick: 0.17 }); front.add(door.object);
+  const sw = 1.62, sh = 0.62, sy = yh + 0.17 + sh / 2 + 0.05;
+  front.add(mesh([part(soft(sw + 0.12, sh + 0.12, 0.10, 0.02), PAINT.petrolDeep, [0, sy, 0.05])]));
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), letters('YOU', sw, sh, { paper: PAINT.paper, ink: PAINT.petrolDeep, size: 0.86, spacing: 0.10 })); plate.position.set(0, sy, 0.105); plate.userData.own = true; front.add(plate);
+  return { object: front, door, w };
+}
+
 export class Room {
   constructor(plan = WIDE, sign = SIGN) {
     this.plan = plan;
@@ -113,14 +126,7 @@ export class Room {
     left.add(this.leftPart);
 
     // your office: a front with the door in it, low rails behind, and a very large empty chair
-    const w = 4.0, yw = 1.42, yh = 1.95, yH = 2.12, front = new THREE.Group(); front.position.set(DOOR.x, 0, DOOR.z); front.rotation.y = DOOR.yaw; o.add(front);
-    const q = [], side = (w - yw) / 2;
-    for (const s of [-1, 1]) { const x = s * (w + yw) / 4; q.push(part(box(side, HALF, 0.16), PAINT.dado, [x, HALF / 2, -0.08]), part(box(side, yH - HALF, 0.16), PAINT.wall, [x, (yH + HALF) / 2, -0.08]), part(box(side, 0.055, 0.21), PAINT.petrol, [x, HALF, -0.075]), part(box(side, 0.13, 0.21), PAINT.petrol, [x, 0.065, -0.075]), part(box(side, 0.06, 0.2), PAINT.petrol, [x, yH + 0.03, -0.08])); }
-    front.add(mesh(q));
-    this.yours = doorway(yw, yh, { leaf: PAINT.petrol, frame: PAINT.petrolDeep, inside: '#F3E2B8', thick: 0.17 }); front.add(this.yours.object);
-    const sw = 1.62, sh = 0.62, sy = yh + 0.17 + sh / 2 + 0.05;
-    front.add(mesh([part(soft(sw + 0.12, sh + 0.12, 0.10, 0.02), PAINT.petrolDeep, [0, sy, 0.05])]));
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), letters('YOU', sw, sh, { paper: PAINT.paper, ink: PAINT.petrolDeep, size: 0.86, spacing: 0.10 })); plate.position.set(0, sy, 0.105); plate.userData.own = true; front.add(plate);
+    const you = yourFront(), front = you.object, w = you.w; this.yours = you.door; front.position.set(DOOR.x, 0, DOOR.z); front.rotation.y = DOOR.yaw; o.add(front);
     const A = { x: DOOR.x - along.x * w / 2, z: DOOR.z - along.z * w / 2 }, B = { x: DOOR.x + along.x * w / 2, z: DOOR.z + along.z * w / 2 }, zb = 3.95;
     o.add(mesh([
       part(box(0.12, 0.72, B.z - zb), PAINT.dado, [B.x - 0.06, 0.36, (B.z + zb) / 2]), part(box(0.18, 0.05, B.z - zb + 0.06), PAINT.petrol, [B.x - 0.06, 0.745, (B.z + zb) / 2]),

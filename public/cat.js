@@ -91,7 +91,7 @@ const rest = () => ({ pitch: 1.12, hipY: 0.2, hipZ: -0.1, headX: 0, headY: 0.27,
 export class Cat {
   constructor(coat, cloth, lead, seed = 0) {
     const g = shapes(coat, cloth, lead), o = this.object = new THREE.Group();
-    this.lead = lead; this.seed = seed;
+    this.lead = lead; this.cloth = cloth; this.seed = seed;
     this.size = lead ? 1.24 : 1;
     o.scale.setScalar(this.size);
     this.torso = add(o, g.torso);

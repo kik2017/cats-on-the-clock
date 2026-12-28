@@ -84,8 +84,10 @@ function list() {
 // looked for in strings only but kept out of public/ altogether, comments too, so nothing can slip through.
 function alone() {
   const dir = path.join(root, 'public'), files = fs.readdirSync(dir, { recursive: true }).filter(f => fs.statSync(path.join(dir, f)).isFile());
+  // the door window's fallback opens an empty window of the page itself, and that line is the only one of its kind
+  const EMPTY = "window.open('', 'your-door',"; assert.equal(fs.readFileSync(path.join(dir, 'door.js'), 'utf8').split(EMPTY).length, 2);
   for (const f of files) {
-    const has = fs.readFileSync(path.join(dir, f), 'utf8'), no = (what, bad) => assert(!bad.test(has), `${f} holds ${what}: ${has.match(bad)?.[0]}`);
+    const has = fs.readFileSync(path.join(dir, f), 'utf8').replace(f === 'door.js' ? EMPTY : '\0', ''), no = (what, bad) => assert(!bad.test(has), `${f} holds ${what}: ${has.match(bad)?.[0]}`);
     no('the word', /dashboard/i); no('a web address', /\b(?:https?|wss?):\/\/(?!['"`])/i); no('the address of the engine', /58431|127\.0\.0\.1|localhost/); no('a link', /<a[\s>]|\.href\b|createElement\(\s*['"`]a['"`]|target=/i);
     no('a way to another page', /window\.open|[^.\w]open\(['"`]|location\.(?:assign|replace)|location\s*=[^=]|<(?:iframe|form|object|embed|meta http)/i); no('a request that is not to the office itself', /fetch\((?!['"`]\/(?:connect|sign)\b)|EventSource\((?!['"`]\/live)|XMLHttpRequest|WebSocket|sendBeacon/);
     if (f.endsWith('.html')) assert.deepEqual([...has.matchAll(/(?:href|src)="([^"]*)"/g)].map(m => m[1]), ['data:,', '/style.css', '/main.js']);
@@ -235,6 +237,18 @@ function paper() {
   assert.deepEqual([...steps].sort(), [0, 1, 2, 3, 4, 5]); assert(none); ok('paper on a desk: five steps of ten times each, none without a figure; the sample shows them all, and never less than before');
 }
 
+// the words of the door window: the office's own, and none that it does not know
+async function door() {
+  await import('./headless.mjs'); const { words } = await import('../public/door.js');
+  const first = { name: 'Made-up name', app: 'codex', waitingSince: NOW - 83e3 }, see = { label: 'LIVE', lost: false, last: NOW, waiting: 3, first, names: true, now: NOW };
+  assert.deepEqual(words(see), { label: 'LIVE', count: '3 waiting', clock: '01:23', cut: false, name: 'Made-up name', app: 'codex', line: '' });
+  assert.equal(words({ ...see, names: false }).name, ''); assert(!JSON.stringify(words({ ...see, names: false })).includes('Made-up'));
+  assert.deepEqual([words({ ...see, first: { ...first, waitCut: true } }).clock, words({ ...see, first: { ...first, waitCut: true } }).cut], ['since ' + since(NOW - 83e3, NOW), true]); assert.equal(words({ ...see, first: { ...first, waitingSince: null } }).clock, 'waiting');
+  assert.deepEqual([words({ ...see, waiting: 0, first: null }).line, words({ ...see, label: 'CONNECTING', waiting: 0, first: null }).line], ['Nobody is waiting', '']);
+  const lost = words({ ...see, label: 'DISCONNECTED', lost: true }); assert.deepEqual([lost.label, lost.count, lost.clock, lost.name], ['DISCONNECTED', '', '', '']); assert.match(lost.line, /^No data since /);
+  ok('the door window: how many wait and the first one\'s clock; no name when names are off, no length for a wait that is not known, no clock once the engine has gone');
+}
+
 // what is worth a sound, and that many events make one
 async function sound() {
   const n = (id, status, more = {}) => ({ id, status, kind: 'session', was: null, waitingSince: status === 'waiting' ? 5 : null, ...more }), ear = new Ear();
@@ -258,5 +272,5 @@ async function sound() {
   ok('sound: off until switched on; a knock, an answer, an end and a failure are heard once each, old news never; 40 events at once make one sound and one more after it');
 }
 
-rules(); marks(); paper(); name(); release(); traces(); await sound(); card(); list(); alone(); names(); sample(); (await import('./check-walks.mjs')).walks(ok); await server(); await connectChecks(); await (await import('./check-page.mjs')).pageChecks(ok);
+rules(); marks(); paper(); name(); release(); traces(); await sound(); await door(); card(); list(); alone(); names(); sample(); (await import('./check-walks.mjs')).walks(ok); await server(); await connectChecks(); await (await import('./check-page.mjs')).pageChecks(ok);
 console.log('all checks passed');
