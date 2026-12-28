@@ -81,6 +81,7 @@ export async function browser() {
   };
   const send = (method, params = {}) => new Promise((ok, no) => { const id = ++next; waiting.set(id, { ok, no }); ws.send(JSON.stringify({ id, method, params })); });
   await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable');
+  if (process.env.OFFICE_SLOW) await send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.OFFICE_SLOW) });      // 20: as slow as a small machine without a graphics card
   return {
     log, send,
     size: (width, height, mobile = false) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile }),
