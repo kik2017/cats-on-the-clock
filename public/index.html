@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cats on the clock</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script type="importmap">{ "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/addons/" } }</script>
+</head>
+<body>
+<canvas id="view" aria-label="The office: one cat for each session"></canvas>
+<div id="labels" aria-hidden="true"></div>
+<div id="cats" role="group" aria-label="Cats. Arrow keys go from one to the next, Enter opens its card."></div>
+<div id="rings" aria-hidden="true"></div>
+<svg id="leader" aria-hidden="true"></svg>
+<div id="lost" hidden><b>DISCONNECTED</b><span id="lostSince"></span><button id="lostHelp">What to do</button></div>
+<div id="quiet" hidden></div>
+<header>
+  <div id="source" role="status"><b>CONNECTING</b></div>
+  <span id="name" class="name">cats on the clock</span>
+  <div id="counts"></div>
+  <button id="hidden" title="Open the staff list"></button>
+  <button id="btnMenu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <nav id="nav">
+    <button id="btnHome">Whole office</button>
+    <button id="btnDoor">Your door</button>
+    <button id="btnStaff" aria-pressed="false" aria-keyshortcuts="S" title="Staff list (S)">Staff</button>
+    <button id="btnNames" aria-pressed="true">Names</button>
+    <button id="btnSound" aria-pressed="false" title="Sound is off" hidden>Sound</button>
+    <button id="btnSample" aria-pressed="false">Show sample</button>
+    <button id="btnTour">Tour</button>
+    <button id="btnConnect">Connect</button>
+    <details id="key"><summary>Key</summary><div id="marks"></div></details>
+    <span class="name">cats on the clock</span>
+  </nav>
+</header>
+<section id="card" class="paper" role="dialog" aria-labelledby="cardName" tabindex="-1" hidden>
+  <button class="shut" aria-label="Close">×</button><div class="facts"></div>
+  <p class="ends"><button class="go">Go to this cat</button></p>
+</section>
+<section id="sheet" class="paper" role="dialog" aria-label="Connect" tabindex="-1" hidden></section>
+<section id="staff" class="paper" role="dialog" aria-labelledby="staffName" tabindex="-1" hidden>
+  <button class="shut" aria-label="Close">×</button><h2 id="staffName">Staff</h2>
+  <p class="note" role="status" hidden></p>
+  <div class="pick" role="group" aria-label="Who to list"><button data-pick="all">Everyone <b></b></button><button data-pick="waiting">Waiting for you <b></b></button></div>
+  <ul aria-label="Arrow keys go from row to row, Enter goes to that cat"></ul><p class="rest" hidden></p>
+</section>
+<section id="tour" class="paper" role="dialog" aria-label="Tour" hidden></section>
+<script type="module" src="/main.js"></script>
+</body>
+</html>

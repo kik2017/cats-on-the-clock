@@ -1,0 +1,71 @@
+// Small helpers: simple shapes, painted by vertex colour and merged, so a whole desk is one draw call.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/RoundedBoxGeometry.js';
+
+export const solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const tint = new THREE.Color();
+
+// at: [x, y, z], turn: [x, y, z] radians, size: number or [x, y, z]
+export function part(geometry, colour, at = [0, 0, 0], turn = [0, 0, 0], size = 1) {
+  let g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+  g.deleteAttribute('uv');
+  const s = typeof size === 'number' ? [size, size, size] : size;
+  g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)), new THREE.Vector3(...s)));
+  g.computeVertexNormals();
+  tint.set(colour);
+  const n = g.attributes.position.count, c = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) tint.toArray(c, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+}
+export const merge = parts => mergeGeometries(parts);
+export function mesh(parts, { cast = true, receive = true, material = solid } = {}) {
+  const m = new THREE.Mesh(Array.isArray(parts) ? merge(parts) : parts, material);
+  m.castShadow = cast; m.receiveShadow = receive;
+  return m;
+}
+// What leaves the room for good gives its shapes back, or the graphics memory keeps them. Shapes that many things share stay.
+export const shared = geometry => { geometry.userData.shared = true; return geometry; };
+export function scrap(object) { object.removeFromParent(); object.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); if (o.userData.own) { o.material.map?.dispose(); o.material.dispose(); } }); }
+export const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+export const soft = (w, h, d, r = 0.05) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+export const ball = (r, detail = 2) => new THREE.IcosahedronGeometry(r, detail);
+export const rod = (r1, r2, h, sides = 10) => new THREE.CylinderGeometry(r1, r2, h, sides);
+export const cone = (r, h, sides = 6) => new THREE.ConeGeometry(r, h, sides);
+
+export function canvasTexture(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+// a round soft spot, used for contact shadows under things and for the glow of a lamp
+const spot = canvasTexture(128, 128, (g, w) => {
+  const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,.55)'); r.addColorStop(0.7, 'rgba(255,255,255,.14)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, w, w);
+});
+const flat = shared(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+const shadeMaterial = new THREE.MeshBasicMaterial({ map: spot, color: '#2A2A20', transparent: true, opacity: 0.36, depthWrite: false });
+export function contactShadow(w, d, y = 0.02) {
+  const m = new THREE.Mesh(flat, shadeMaterial);
+  m.scale.set(w, 1, d); m.position.y = y; m.renderOrder = 1;
+  return m;
+}
+export function glowSpot(w, d, y = 0.03) {
+  const m = new THREE.Mesh(flat, new THREE.MeshBasicMaterial({ map: spot, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  m.scale.set(w, 1, d); m.position.y = y; m.renderOrder = 2;
+  return m;
+}
+export function glowBall(size) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: spot, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  s.scale.setScalar(size);
+  return s;
+}
+export const seeded = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+export const hash = text => { let h = 2166136261; for (const c of String(text)) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h >>> 0; };

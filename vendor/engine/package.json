@@ -1,0 +1,40 @@
+{
+  "name": "cc-dashboard",
+  "version": "0.3.0",
+  "description": "Follow Claude Code and Codex sessions, subagents and workflows live on your computer. Unofficial.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kik2017/CC-SessionTracker.git"
+  },
+  "homepage": "https://github.com/kik2017/CC-SessionTracker#readme",
+  "bugs": {
+    "url": "https://github.com/kik2017/CC-SessionTracker/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "cc-dashboard": "cli.mjs"
+  },
+  "files": [
+    "cli.mjs",
+    "server.mjs",
+    "hooks.mjs",
+    "hook-forward.mjs",
+    "lib/",
+    "public/",
+    "SCHEMA.md",
+    "FINDINGS.md",
+    "sample/",
+    "docs/codex-format.md",
+    "docs/what-each-light-means.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "start": "node cli.mjs start",
+    "test": "node scripts/test.mjs",
+    "package": "node scripts/package.mjs"
+  }
+}

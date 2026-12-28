@@ -1,0 +1,18 @@
+# Changelog
+
+## 1.0.0 (2026-12-28)
+
+The first release.
+
+- Every Claude Code and Codex session on your computer is a cat at a desk. Its helpers sit in front of it, and lines on the rug show who reports to whom.
+- A cat whose session needs your answer walks to your door and queues there. The one that has waited longest is first, with a clock over its head.
+- You see at a glance who works, waits, is idle, is done or has failed, and which tool each session runs in.
+- Click a cat for its card: name, state, the tool it is using, times and tokens used. The staff list has everyone, also those the room has no desk for.
+- The paper on a desk grows with the tokens that session has used.
+- `Connect` shows exactly what it adds to Claude Code's or Codex's settings, makes a backup first, and `Disconnect` takes it out again.
+- A sample run with made-up sessions, a tour in eight steps, and a Key that explains every mark. All of it works before anything is connected.
+- Sound, off until you switch it on: a knock when a cat starts waiting, two notes up for answered or done, two notes down for failed.
+- A tall view for narrow windows and phone-shaped clips.
+- Names can be hidden, and the lettering on the wall can be your own.
+- Runs on your own computer only. Nothing is sent anywhere, and nothing is fetched while it runs.
+- Downloads for Windows, macOS and Linux with everything inside. The Windows one for ordinary PCs (x64) was tried. The Linux x64 one was started in a Linux subsystem on Windows, not on a Linux desktop. The others were built but never run.

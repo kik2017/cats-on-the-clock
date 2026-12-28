@@ -1,0 +1,9 @@
+{
+  "name": "cc-dashboard",
+  "version": "0.3.0",
+  "licence": "MIT, see engine/LICENSE",
+  "from": "git archive v0.3.0",
+  "commit": "d1901c3a13a99cec8affecd685994ef00d728db0",
+  "files": 66,
+  "sha256": "883a34a1e0feaffeb8529f3d023c2632777d7e6bb106b301cb73875457a3bb2d"
+}

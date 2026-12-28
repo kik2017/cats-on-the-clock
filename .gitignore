@@ -1,0 +1,8 @@
+# belongs to one computer or is built, never part of the project
+settings.json
+.private/
+data/
+dist/
+runtime/
+node_modules/
+*.log

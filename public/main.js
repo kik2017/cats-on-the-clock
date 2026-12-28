@@ -1,0 +1,349 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/OrbitControls.js';
+import { Office } from './office.js';
+import { WIDE, TALL } from './room.js';
+import { Labels } from './labels.js';
+import { arrange, LIMITS, PAPER, tokenText } from './model.js';
+import { sampleState, LENGTH, KEEP, HOLD } from './sample.js';
+import { STATUS, APPS, glyph } from './theme.js';
+import { Card, Staff } from './card.js';
+import { Connect } from './connect.js';
+import { Tour } from './tour.js';
+import { memory, clock, since, frame } from './marks.js';
+
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches && !params.has('motion');
+
+// ---- picture ----------------------------------------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, alpha: true, powerPreference: 'low-power' });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(11, 1, 5, 900)      // a very long lens: the room keeps its shape, like a model on a table;
+scene.add(new THREE.HemisphereLight('#FFF9F0', '#B9AE9C', 2.15));
+const sun = new THREE.DirectionalLight('#FFE9CC', 1.95);
+sun.position.set(-15, 24, 12); sun.target.position.set(0, 0, -1);      // upper left, about 50 degrees up
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 13, bottom: -13, near: 2, far: 60 });
+sun.shadow.radius = 4; sun.shadow.normalBias = 0.035; sun.shadow.bias = -0.0004; sun.shadow.intensity = 0.72;
+scene.add(sun, sun.target);
+const fill = new THREE.DirectionalLight('#FFF1DC', 0.55); fill.position.set(12, 8, 10); scene.add(fill);
+const office = new Office(calm, frame.tall ? TALL : WIDE); scene.add(office.object);
+const labels = new Labels($('labels'));
+
+const controls = new OrbitControls(camera, renderer.domElement);
+Object.assign(controls, { enableDamping: true, dampingFactor: 0.12, minPolarAngle: 0.25, maxPolarAngle: 1.42, minDistance: 16, maxDistance: 360, zoomSpeed: 0.8 });
+let view = { kind: 'home' }, moved = false, glide = null, touchedAt = 0;
+controls.addEventListener('start', () => { moved = true; glide = null; touchedAt = performance.now(); });
+controls.addEventListener('change', () => { touchedAt = performance.now(); });
+
+// Where the camera must stand to have all points in the picture, seen from a given side.
+function fit(points, azimuth, elevation, pad, low = false) {   // low: leave spare height above, not below
+  const w = frame.w, h = frame.h, cam = camera.clone(), p = new THREE.Vector3();
+  const dir = new THREE.Vector3(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation));
+  const target = points.reduce((s, q) => s.add(q), new THREE.Vector3()).divideScalar(points.length);
+  let far = 80;
+  for (let i = 0; i < 24; i++) {
+    cam.position.copy(target).addScaledVector(dir, far); cam.lookAt(target); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+    let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+    for (const q of points) { p.copy(q).project(cam); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+    const L = -1 + 2 * pad.left / w, R = 1 - 2 * pad.right / w, B = -1 + 2 * pad.bottom / h, T = 1 - 2 * pad.top / h;
+    const tan = Math.tan(cam.fov * Math.PI / 360) * far, right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    target.addScaledVector(right, ((x0 + x1) / 2 - (L + R) / 2) * tan * cam.aspect * 0.9).addScaledVector(up, (low ? y0 - B : (y0 + y1) / 2 - (B + T) / 2) * tan * 0.9);
+    far *= 1 + (Math.max((x1 - x0) / (R - L), (y1 - y0) / (T - B)) - 1) * 0.8;
+  }
+  return { position: target.clone().addScaledVector(dir, far), target, far };
+}
+// Tall: everything that says something stays inside the part a clip shows freely. The room is seen as steeply as it can
+// be without getting smaller, and a paper at the bottom takes its place from the picture.
+function wantedTall() {
+  const { w, h, safe } = frame, head = document.querySelector('header').getBoundingClientRect(), paper = [...document.querySelectorAll('.paper:not([hidden])')].reduce((y, e) => Math.min(y, e.getBoundingClientRect().top), h);
+  const top = head.bottom + 0.012 * h, bottom = Math.max((safe.bottom + 0.025) * h, h - paper + 0.012 * h), pad = { left: safe.left * w, right: safe.right * w, top, bottom: h - bottom - top < 0.2 * h ? safe.bottom * h : bottom };
+  if (view.kind === 'cat') { const box = office.bounds('cat', view.id); if (box) return fit(box, 0.12, 0.5, { ...pad, top: pad.top + 0.05 * h }); }
+  if (view.kind === 'door') return fit(office.bounds('door'), 0.08, 0.46, pad, 'low');
+  if (view.kind === 'team' && office.teams.has(view.id)) return fit(office.bounds('team', view.id), 0.10, 0.60, pad);
+  const all = [0.50, 0.56, 0.62, 0.68, 0.74, 0.80, 0.86].map(steep => fit(office.bounds('home'), 0.02, steep, pad));
+  return all.filter(v => v.far <= all[0].far * 1.03).at(-1);
+}
+function wanted() {
+  if (frame.tall) return wantedTall();
+  const tall = innerWidth / innerHeight < 1;
+  const pad = { left: 24, right: 24, top: Math.max(tall ? 170 : 62, document.querySelector('header').offsetHeight + 18), bottom: tall ? 60 : 20 };
+  // the picture makes room for a paper that lies on it
+  if (sheet.open && !narrow()) pad.left += leftOf($('sheet'));
+  if (staff.open && !narrow()) pad.right += innerWidth - $('staff').getBoundingClientRect().left;      // to the right, as your door is on the left
+  if (tour.on) pad.bottom += $('tour').offsetHeight + 6;
+  if (view.kind === 'cat') { const box = office.bounds('cat', view.id); if (box) return fit(box, tall ? 0.3 : 0.2, 0.5, { ...pad, right: pad.right + (tour.on || narrow() ? 0 : 200), bottom: pad.bottom + 30 }); }
+  if (view.kind === 'door') return fit(office.bounds('door'), tall ? 0.3 : 0.12, 0.40, { ...pad, bottom: pad.bottom + 40 }, true);
+  if (view.kind === 'team' && office.teams.has(view.id)) return fit(office.bounds('team', view.id), tall ? 0.3 : 0.22, 0.56, { ...pad, bottom: pad.bottom + 30 });
+  return tall ? fit(office.bounds('home'), 0.05, 0.96, pad) : fit(office.bounds('home'), 0.16, 0.62, pad);
+}
+let aimed = null;      // where the camera is, or is on its way to. A sheet that grows a little at a time adds up against this
+function look(kind, id, now) {
+  view = { kind, id }; moved = false;
+  const to = wanted(); aimed = to.position.clone();
+  if (now || calm) { camera.position.copy(to.position); controls.target.copy(to.target); controls.update(); glide = null; }
+  else glide = { from: { position: camera.position.clone(), target: controls.target.clone() }, to, q: 0 };
+  dirty = true;
+}
+const narrow = () => frame.narrow, leftOf = el => el.getBoundingClientRect().right;
+let dirty = true, held = false, drawn = 0;
+// where a paper may begin, and where it has to end while the tour's paper lies at the bottom
+function margins() {
+  const set = (name, px) => { const v = Math.round(px) + 'px'; if (document.body.style.getPropertyValue(name) !== v) document.body.style.setProperty(name, v); };
+  set('--under', document.querySelector('header').offsetHeight); set('--w', frame.w); set('--h', frame.h);
+  const u = frame.tall ? String(Math.max(1, frame.w / 600).toFixed(3)) : '1'; if (document.body.style.getPropertyValue('--u') !== u) document.body.style.setProperty('--u', u); set('--floor', tour.on ? innerHeight - $('tour').getBoundingClientRect().top : 0);
+}
+function resize() {
+  const w = frame.w, h = frame.h;
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  document.body.classList.toggle('tall', frame.tall); document.body.classList.toggle('film', frame.old); document.body.classList.toggle('high', !frame.tall && w / h < 1); menu(false);
+  margins();
+  if (office.setPlan(frame.tall ? TALL : WIDE)) { sunlight(); office.minRows = mode === 'sample' ? office.plan.back.length : 1; card.close(); lastKey = ''; moved = false; view = { kind: 'home' }; arrangeNow(); for (let i = 0; i < 60; i++) office.update(1 / 30, camera); }
+  if (!moved) look(view.kind, view.id, true);
+  dirty = true;
+  if (held) draw();
+}
+addEventListener('resize', resize); $('key').addEventListener('toggle', () => margins());
+// in the tall picture the room makes way for a sheet, also when the sheet's words grow
+const sheets = new ResizeObserver(() => { if (frame.tall && !moved && aimed && wanted().position.distanceTo(aimed) > 0.3) look(view.kind, view.id); });
+for (const id of ['card', 'sheet', 'staff', 'tour']) sheets.observe($(id));
+function menu(open) { $('btnMenu').setAttribute('aria-expanded', open); document.body.classList.toggle('menu', open); }
+$('btnMenu').onclick = () => menu($('btnMenu').getAttribute('aria-expanded') !== 'true');
+$('nav').addEventListener('click', e => { if (e.target.closest('button')) menu(false); });
+// the light falls on the whole floor of the plan, no more, so that the shadows stay sharp
+function sunlight() {
+  const p = office.plan, back = p.back.at(-1), z = (p.name === 'tall' ? (back + p.front) / 2 : -1), x = (p.x0 + p.x1) / 2;
+  sun.target.position.set(x, 0, z); sun.position.set(x - 15, 24, z + 13); sun.target.updateMatrixWorld();
+  Object.assign(sun.shadow.camera, p.name === 'tall' ? { left: -13, right: 13, top: 19, bottom: -19 } : { left: -16, right: 16, top: 13, bottom: -13 }); sun.shadow.camera.updateProjectionMatrix();
+}
+sunlight();
+
+// ---- data -------------------------------------------------------------------------------------------------
+let ear = null, sound = null, mode = null, live = null, state = null, offset = 0, up = false, lostAt = null, everUp = false;
+const run = { base: 0, t: 0, lap: 0, hold: false, extra: 0 };      // hold: the run stands still, its clocks go on (extra, ms)
+const sampleLimits = { ...LIMITS, keep: KEEP };
+const seated = () => new Set(office.desks.keys());
+
+function start(next, at = 0) {      // at: the second of the sample run to begin with, everyone in place
+  live?.close(); live = null; mode = next; state = null; latest = null; up = false; lostAt = null; everUp = false;
+  office.minRows = mode === 'sample' ? office.plan.back.length : 1;      // the sample keeps the long room throughout
+  card.close(); clearTimeout(lostTimer); lostTimer = null;
+  office.long = mode === 'sample' ? 40 : 600;      // the sample's minute is short, and so is its long task
+  office.clear(); office.t = 0; lastKey = ''; ear?.forget();
+  if (mode === 'sample') { Object.assign(run, { base: Date.now() - at * 1000, t: at, lap: 0, hold: false, extra: 0 }); office.settled = !at; }
+  else {
+    live = new EventSource('/live');
+    live.addEventListener('state', e => { state = JSON.parse(e.data); offset = state.now - Date.now(); listen(); arrangeNow(); });
+    live.addEventListener('link', e => { const m = JSON.parse(e.data); up = m.up; if (up) { everUp = true; lostAt = null; } else lose(m.lostAt); words(); dirty = true; });
+    live.onerror = () => { up = false; lose(); words(); dirty = true; };   // the office's own server is gone
+  }
+  $('btnSample').setAttribute('aria-pressed', mode === 'sample');
+  $('btnSample').textContent = mode === 'sample' ? 'Go to live' : 'Show sample';
+  look('home', null, true); words();
+}
+const now = () => (mode === 'sample' ? run.base + run.t * 1000 + run.extra : lost() ? state?.now ?? Date.now() : Date.now() + offset);
+const lost = () => mode === 'live' && !up && lostAt !== null;
+// Contact has ended: every clock stays at the moment of the last one, not at the last change. Only once, until it is back.
+function lose(at = Date.now()) { if (lostAt !== null) return; lostAt = at; if (state) state.now = Math.max(state.now, at + offset); }
+
+// Heard as soon as the list comes, not with the picture: a hidden tab draws nothing, but it still knocks.
+function listen() { const what = ear?.hear(state.nodes); if (what && !held) sound.tell(what); }
+
+let lastKey = '', latest = null;      // latest: the newest arrangement, of which the room only needs the changes
+function arrangeNow() {
+  if (mode === 'sample') { state = sampleState(run.t, run.base, run.lap); listen(); }
+  if (!state) return;
+  const a = arrange(state, mode === 'sample' ? state.now : now(), seated(), mode === 'sample' ? sampleLimits : LIMITS);
+  latest = a;
+  const key = JSON.stringify([a.teams.map(t => [t.lead, t.members, t.hidden]), a.queue.map(n => [n.id, n.waitingSince, n.app]), a.queueMore, a.counts, a.notShown, a.teamsHidden]);
+  if (key === lastKey) return;
+  lastKey = key;
+  const rows = office.room.want, aisle = office.aisle, first = !office.settled;
+  office.show(a);
+  if ((office.room.want !== rows || office.aisle !== aisle) && !moved) look(view.kind, view.id, first);
+  words(); dirty = true;
+}
+
+function words() {
+  const src = $('source'), label = lost() ? 'DISCONNECTED' : mode === 'sample' ? 'SAMPLE' : up && state ? 'LIVE' : 'CONNECTING';
+  src.className = label.toLowerCase(); src.lastElementChild.textContent = label;
+  document.body.classList.toggle('lost', lost());
+  $('lost').hidden = !lost() || sheet.open;
+  // an engine that stays away: say what to do, once for each time it goes
+  if (!lost()) { clearTimeout(lostTimer); lostTimer = null; if (sheet.open && sheet.why === 'lost') sheet.close(); }
+  else if (lostTimer === null) lostTimer = setTimeout(() => { if (lost() && !sheet.open && !staff.open && !tour.on) sheet.show({ why: 'lost' }); }, 3000);
+  if (sheet.open) sheet.draw();
+  staff.draw(true);
+  if (lost()) $('lostSince').textContent = state ? 'NO DATA SINCE ' + since(state.now, Date.now()) : 'NO DATA YET';
+  const a = office.arranged;
+  $('counts').innerHTML = !a || lost() ? '' : ['working', 'waiting', 'failed'].map(s => `<span class="${a.counts[s] ? '' : 'none'}">${glyph(s)}<b>${a.counts[s]}</b> <span class="word">${s === 'waiting' ? 'waiting for you' : s}</span></span>`).join('');
+  const bits = [];
+  if (a) {
+    if (a.teamsHidden) bits.push(`<b>${a.teamsHidden} more team${a.teamsHidden > 1 ? 's' : ''} not shown</b>`);
+    if (a.aliveHidden) bits.push(`<b>${a.aliveHidden} working or waiting without a desk here</b>`);
+    if (a.notShown - a.aliveHidden > 0) bits.push(`${a.notShown - a.aliveHidden} quiet or finished, not shown`);
+  }
+  $('hidden').innerHTML = lost() ? '' : bits.join(', ');
+  const quiet = $('quiet');
+  quiet.hidden = lost() || mode !== 'live' || !state || a?.teams.length > 0;
+  quiet.textContent = 'Nobody is working, and nobody has finished lately.';
+}
+// the lettering on the wall, if this office has one of its own; a server that does not know the question changes nothing
+fetch('/sign').then(r => (r.ok ? r.json() : null)).then(r => { if (typeof r?.sign === 'string' && r.sign) { office.setSign(r.sign.slice(0, 40)); dirty = true; if (held) draw(); } }).catch(() => {});
+$('marks').innerHTML = Object.keys(STATUS).map(s => `<span>${glyph(s)}${s === 'waiting' ? 'waiting for you' : s}</span>`).join('') +
+  '<hr>' + Object.entries(APPS).map(([k, name]) => `<span><i class="plate ${k}"></i>runs in ${name}</span>`).join('') + '<small>On the front of its desk, and in words on its card or ticket</small><hr>' +
+  `<span class="heard"><b>Paper on a desk</b>: tokens that session has used, also those read from a cache. One bundle: up to ${tokenText(PAPER[0]).slice(6)}. Each one more: ten times as many, up to five</span><small>No paper: no figure yet</small>` + '<hr><small>Press S for the staff list</small>';
+$('key').lastElementChild.insertAdjacentHTML('beforeend', '<small id="credit">© 2026 @waitingonthecat · MIT</small>');
+// ---- sound --------------------------------------------------------------------------------------------------
+// Off until it is switched on. An office that was started before it had sound has no such file: then there is no switch.
+import('./sound.js').then(({ Ear, Sound, SAYS }) => {
+  const b = $('btnSound');
+  ear = new Ear(); if (state) ear.hear(state.nodes);
+  const changed = () => {
+    const waits = sound.on && !sound.ready;
+    b.setAttribute('aria-pressed', sound.on); b.textContent = waits ? 'Sound: click the page' : 'Sound';
+    b.title = !sound.on ? 'Sound is off' : waits ? 'Sound is on. The browser lets this page be heard after your first click on it' : 'Sound is on. The Key says what you hear';
+  };
+  sound = window.__office.sound = new Sound({ on: memory.get('sound') === 'on', changed: () => changed() });
+  b.onclick = () => { if (sound.on && !sound.ready) return sound.start(); sound.set(!sound.on); memory.set('sound', sound.on ? 'on' : 'off'); };
+  $('marks').insertAdjacentHTML('beforeend', '<hr>' + Object.values(SAYS).map(([what, when]) => `<span class="heard"><b>${what}</b>: ${when}</span>`).join('') + '<small>Sound is off until you switch it on. Several at once make one sound</small>');
+  b.hidden = false; changed();
+}).catch(() => {});
+const go = next => { history.replaceState(null, '', next === 'sample' ? '?sample' : './'); start(next); if (next === 'live') greet(); };
+$('btnSample').onclick = () => { const next = mode === 'sample' ? 'live' : 'sample'; if (tour.on) { before = next; tour.stop(); } else go(next); };
+$('btnTour').onclick = () => { if (tour.on) return; sheet.close(); staff.close(); tour.start(); };
+const list = () => { if (staff.open) return staff.close(true); sheet.close(); staff.show(); };
+$('btnStaff').onclick = list; $('hidden').onclick = () => { if (!staff.open) list(); };
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 's' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !e.defaultPrevented) list(); });
+$('btnConnect').onclick = $('lostHelp').onclick = () => { if (sheet.open) return sheet.close(); if (tour.on) tour.stop(); staff.close(); sheet.show(); };
+function names(on) { labels.names = on; $('btnNames').setAttribute('aria-pressed', on); office.version++; dirty = true; }
+$('btnNames').onclick = () => { names(!labels.names); if (tour.on) tour.names = labels.names; };      // the tour shows them, but a press during it holds after it too
+$('btnHome').onclick = () => look('home'); $('btnDoor').onclick = () => look('door');
+// a double click on a team goes to it
+const ray = new THREE.Raycaster();
+$('view').addEventListener('dblclick', e => {
+  ray.setFromCamera(new THREE.Vector2(e.clientX / frame.w * 2 - 1, 1 - e.clientY / frame.h * 2), camera);
+  const at = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+  if (!at) return;
+  if (card.hit(e.clientX, e.clientY)) return;      // that was meant for the cat
+  for (const [id, t] of office.teams) { const p = t.group.position; if (Math.abs(at.x - p.x) < 4.3 && Math.abs(at.z - p.z) < 3.5) return look('team', id); }
+  look(at.z > 4 ? 'door' : 'home');
+});
+
+// ---- the papers: a cat's card, the Connect panel, the tour ------------------------------------------------
+const redraw = () => { dirty = true; };
+const card = new Card({ office, labels, camera, redraw, state: () => state, now, mode: () => mode, lost,
+  left: () => (sheet.open && !narrow() ? leftOf($('sheet')) : 0), top: () => document.querySelector('header').offsetHeight, bottom: () => (tour.on ? $('tour').getBoundingClientRect().top + 2 : innerHeight),
+  right: () => (staff.open && !narrow() ? $('staff').getBoundingClientRect().left : innerWidth), back: id => staff.focus(id),
+  // in a tall picture the card lies at the bottom, so the camera goes where the cat is not under it, and back after
+  changed(id) {
+    if (!frame.tall) return;
+    if (id === null) { if (backTo && !moved) look(backTo.kind, backTo.id); backTo = null; return; }
+    margins(); backTo ??= tour.on ? null : { ...view }; look('cat', id);
+  },
+  go: id => look('cat', id), there: id => view.kind === 'cat' && view.id === id && !moved });
+const staff = new Staff({ arranged: () => latest, labels, now, lost, lostAt: () => (state ? since(state.now, Date.now()) : ''), chosen: () => card.id, inRoom: n => n.inRoom && office.cats.has(n.id),
+  go(id) { if (!office.cats.has(id)) return; if (narrow()) staff.close(); look('cat', id); card.open(id); },      // a narrow window has room for one of the two
+  changed() { $('btnStaff').setAttribute('aria-pressed', staff.open); margins(); if (!moved) look(view.kind, view.id); dirty = true; } });
+const sheet = new Connect({ mode: () => mode, lost, lostAt: () => (state ? since(state.now, Date.now()) : ''),
+  live: () => go('live'), sample: () => go('sample'), tour: () => tour.start(),
+  changed: () => { $('btnConnect').setAttribute('aria-pressed', sheet.open); margins(); words(); if (!moved) look(view.kind, view.id); } });
+let before = 'live', lostTimer = null, backTo = null;
+const tour = new Tour({ office, labels, names, card, staff, look, spot,
+  begin() { before = mode; start('sample', HOLD); run.hold = true; arrangeNow(); },
+  end(connect) { if (connect || before === 'sample') { run.hold = false; run.base += run.extra; run.extra = 0; look('home'); if (connect) sheet.show(); } else go(before); } });
+
+// where a cat or a desk is on the screen
+function spot({ cat, desk, desks }) {
+  if (desks) { const all = desks.map(d => spot({ desk: d })).filter(Boolean); return all.length ? { left: Math.min(...all.map(r => r.left)), right: Math.max(...all.map(r => r.right)), top: Math.min(...all.map(r => r.top)), bottom: Math.max(...all.map(r => r.bottom)) } : null; }
+  const a = office.cats.get(cat), d = office.desks.get(desk);
+  if (!a && !d) return null;
+  const h = d ? d.desk.w / 2 + 0.12 : 0.5, box = d ? [d.x - h, d.x + h, 0, 1.55, d.z - 0.9, d.z + 0.5] : [a.x - h, a.x + h, 0, 1.15 * a.cat.size, a.z - h, a.z + h], p = new THREE.Vector3();
+  let left = 1e9, right = -1e9, top = 1e9, bottom = -1e9;
+  for (let i = 0; i < 8; i++) { p.set(box[i & 1], box[2 + (i >> 1 & 1)], box[4 + (i >> 2)]).project(camera); const x = (p.x + 1) / 2 * frame.w, y = (1 - p.y) / 2 * frame.h; left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y); }
+  return { left, right, top, bottom };
+}
+
+// a click or tap that did not turn the room
+let down = null;
+$('view').addEventListener('pointerdown', e => { down = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null; });
+$('view').addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || e.timeStamp - down.at > 700) return;
+  const id = card.hit(e.clientX, e.clientY);
+  id ? card.open(id) : card.close(); dirty = true;
+});
+$('view').addEventListener('pointermove', e => { if (!e.buttons) $('view').classList.toggle('over', e.pointerType === 'mouse' && !!card.hit(e.clientX, e.clientY)); });
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  // what the keyboard is in goes first
+  if (sheet.open && $('sheet').contains(document.activeElement)) sheet.close(); else if (card.id !== null) card.close(true); else if (staff.open) staff.close(true); else if (sheet.open) sheet.close(); else return;
+  e.preventDefault();
+}, true);
+
+// Opening the live office: the Connect panel comes by itself only when nothing is connected.
+let greeted = false;
+async function greet() {
+  await sheet.load();
+  if (mode !== 'live' || greeted || sheet.open || staff.open || tour.on) return;
+  if (sheet.nothing) { greeted = true; sheet.show({ why: 'nothing' }); }
+}
+
+// ---- time -------------------------------------------------------------------------------------------------
+function step(dt) {
+  if (mode === 'sample') {
+    if (run.hold) run.extra += dt * 1000; else run.t += dt;
+    if (run.t >= LENGTH) { run.t -= LENGTH; run.lap++; run.base += LENGTH * 1000; }
+  }
+  arrangeEvery -= dt;
+  if (arrangeEvery <= 0) { arrangeEvery = mode === 'sample' ? 0.1 : 1; arrangeNow(); }
+  office.update(dt, camera);
+}
+let arrangeEvery = 0, last = 0;
+function draw() {
+  renderer.render(scene, camera);
+  if (drawn % 30 === 0 || held) labels.panels = [...document.querySelectorAll('header, #key[open], .paper:not([hidden])')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }));
+  labels.close = frame.tall && !moved && (view.kind === 'cat' || view.kind === 'team');
+  labels.draw(office, camera, frame.w, frame.h, now());
+  card.draw(); tour.draw(); staff.draw();
+  dirty = false; drawn++;
+}
+// Half the usual frame rate is enough for cats; full rate only while the camera is being moved.
+function tick(at) {
+  requestAnimationFrame(tick);
+  if (held) return;
+  const moving = glide || at - touchedAt < 400;
+  if (at - last < (moving ? 10 : lost() ? 200 : 31)) return;
+  let dt = Math.min(5, (at - last) / 1000); last = at;
+  if (glide) {
+    glide.q = Math.min(1, glide.q + Math.min(dt, 0.05) / 0.9);
+    const e = glide.q * glide.q * (3 - 2 * glide.q);
+    camera.position.lerpVectors(glide.from.position, glide.to.position, e); controls.target.lerpVectors(glide.from.target, glide.to.target, e);
+    if (glide.q >= 1) glide = null;
+  }
+  controls.update();
+  if (lost()) { if (dirty || moving) draw(); return; }      // nothing moves without data
+  // after a pause (a hidden tab) catch up in small steps, so no cat jumps through a desk
+  while (dt > 0) { step(Math.min(dt, 0.06)); dt -= 0.06; }
+  draw();
+}
+
+// The first time: the welcome, over the sample run, so that the room is never empty. Not when a mode was asked for.
+const first = params.has('first') || (!params.has('sample') && !memory.get('welcomed'));
+start(params.has('sample') || first ? 'sample' : 'live', first ? 24 : 0);
+resize();
+if (first) sheet.show({ first: true }); else greet();
+requestAnimationFrame(tick);
+
+// For the picture script only: hold the clock, run the sample to a moment, choose a view.
+window.__office = {
+  seek(t) { held = true; start('sample'); for (let s = 0; s < t; s += 1 / 30) step(1 / 30); },
+  office, camera, controls, card, sheet, staff, tour,
+  hold(on = true) { run.hold = on; },
+  view(kind, name) { const id = name && [...office.cats].find(([, a]) => a.node.name === name)?.[0]; look(kind, id, true); office.update(1e-6, camera); draw(); return { ...renderer.info.render }; },
+  run() { held = false; last = performance.now(); },
+  stats: () => ({ drawn, cats: office.cats.size, desks: office.desks.size, queue: office.queue.length, mode, up, names: labels.names, lost: lost(), t: run.t, label: $('source').textContent.trim() }),
+};

@@ -1,0 +1,15 @@
+{
+  "name": "cats-on-the-clock",
+  "version": "1.0.0",
+  "description": "Your AI sessions as a small 3D office where cats work, and queue at your door when they need you.",
+  "license": "MIT",
+  "author": "@waitingonthecat",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node tools/check.mjs",
+    "shots": "node tools/shots.mjs"
+  }
+}

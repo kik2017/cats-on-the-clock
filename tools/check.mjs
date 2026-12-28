@@ -1,0 +1,262 @@
+// Checks that need no dashboard, and a browser only for the last part (check-page.mjs, left out where there is none): the arranging rules, the staff list, that the page stands alone, the sample run, the walks, and the server against a
+// stand-in engine with made-up nodes. Then the settings, the engine and the Connect
+// press (check-connect.mjs). Takes about two minutes. Run: node tools/check.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { Connect } from '../public/connect.js';
+import { readSettings } from '../lib/settings.mjs';
+import { arrange, LIMITS, clockText, ROW, bundles, tokenText } from '../public/model.js';
+import { sampleState, LENGTH, KEEP } from '../public/sample.js';
+import { appTag } from '../public/theme.js';
+import { span, ago, text, clock, since } from '../public/marks.js';
+import { Ear, Sound } from '../public/sound.js';
+import { connectChecks } from './check-connect.mjs';
+import { contents, inGit, FOLDER, NODE, SUMS, TARGETS } from './package.mjs';
+import { notes } from './release-notes.mjs';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), sleep = ms => new Promise(r => setTimeout(r, ms));
+const ok = text => console.log('ok  ' + text);
+const NOW = 1e12, node = (id, parent, status, more = {}) => ({ id, parent, kind: parent ? 'subagent' : 'session', name: id, status, tool: null, startedAt: NOW - 1000, endedAt: null, lastEventAt: NOW - 1000, waitingSince: null, waitCut: false, ...more });
+const see = (nodes, seated) => arrange({ nodes }, NOW, seated);
+
+function rules() {
+  let a = see([node('A', null, 'idle', { lastEventAt: 0, startedAt: 0 }), node('a1', 'A', 'working'), node('Old', null, 'idle', { lastEventAt: 0, startedAt: 0 })]);
+  assert.deepEqual(a.teams.map(t => t.lead.id), ['A']); assert.equal(a.notShown, 1);
+  ok('a quiet lead is shown when a helper works; a quiet session is not');
+  a = see([node('A', null, 'working'), node('w', 'A', 'working', { kind: 'workflow' }), node('x', 'w', 'working')]);
+  assert.deepEqual(a.teams[0].members.map(m => [m.node.id, m.boss]), [['x', 'A']]);
+  ok('agents of a workflow report to whoever started it');
+  a = see([node('A', null, 'working'), node('mid', 'A', 'done', { lastEventAt: 0, startedAt: 0, endedAt: 0 }), node('deep', 'mid', 'working')]);
+  assert.deepEqual(a.teams[0].members.map(m => [m.node.id, m.boss]).sort(), [['deep', 'mid'], ['mid', 'A']]);
+  ok('whoever stands between a helper and the lead keeps a desk');
+  const many = [node('A', null, 'working'), ...Array.from({ length: 14 }, (_, i) => node('h' + i, 'A', i === 13 ? 'waiting' : 'working', { waitingSince: i === 13 ? NOW - 5000 : null }))];
+  a = see(many); assert.equal(a.teams[0].members.length, LIMITS.members); assert.equal(a.teams[0].hidden, 14 - LIMITS.members); assert(a.teams[0].members.some(m => m.node.id === 'h13'));
+  assert.equal(a.aliveHidden, 14 - LIMITS.members); assert.equal(a.counts.working, 14);
+  ok('a full team says how many it leaves out, and never leaves out one that waits');
+  many[5].status = 'failed'; a = see(many); assert(a.teams[0].members.some(m => m.node.status === 'failed')); assert.equal(a.counts.failed, 1); ok('a failure is not crowded out by those at work');
+  a = see([node('A', null, 'failed', { endedAt: NOW - 12 * 60e3, lastEventAt: NOW - 12 * 60e3, startedAt: 0 }), node('a1', 'A', 'working')]); assert.equal(a.teams[0].lead.status, 'failed'); assert.equal(a.staff.filter(r => r.status === 'failed').length, 1); assert.equal(a.counts.failed, 1);
+  ok('the header counts every failure that the room and the list show, also an old one whose helper still works');
+  a = see(Array.from({ length: 12 }, (_, i) => node('T' + i, null, 'waiting', { waitingSince: NOW - i * 1000 })));
+  assert.equal(a.teams.length, LIMITS.teams); assert.equal(a.teamsHidden, 8); assert.equal(a.queue.length, LIMITS.queue); assert.equal(a.queueMore, 4); assert.equal(a.queue[0].id, 'T11'); assert.equal(a.counts.waiting, 12);
+  ok('the queue is longest wait first, and counts those that do not fit');
+  a = see([node('A', null, 'done', { endedAt: NOW - LIMITS.keep.done + 1000, lastEventAt: 0, startedAt: 0 })]); assert.equal(a.teams.length, 1);
+  a = see([node('A', null, 'done', { endedAt: NOW - LIMITS.keep.done - 1000, lastEventAt: 0, startedAt: 0 })]); assert.equal(a.teams.length, 0);
+  ok('a done desk is cleared after three minutes');
+  assert.deepEqual([47e3, 3767e3, -5].map(clockText), ['00:47', '1:02:47', '00:00']); ok('the wait clock is written as in the engine');
+}
+
+// what the engine may send as `app`, and what the page is given for it
+const TOOLS = [['claude', 'claude'], ['codex', 'codex'], ['Codex', null], ['gemini', null], ['constructor', null], ['', null], [undefined, null], [null, null], [7, null], [['codex'], null], [{ name: 'codex' }, null]];
+
+function marks() {
+  assert(appTag('claude').includes('>Claude<')); assert(appTag('codex').includes('>Codex<')); assert.notEqual(appTag('claude'), appTag('codex'));
+  for (const [sent, given] of TOOLS) if (!given && !Array.isArray(sent)) assert.equal(appTag(sent), '', String(sent));
+  ok('a mark for Claude and one for Codex; none for an unknown or missing tool');
+  const s = sampleState(39.6, 0).nodes, by = new Map(s.map(n => [n.id, n]));
+  assert(s.some(n => n.app === 'codex' && by.get(n.parent)?.app === 'claude' && !by.get(n.parent).parent), 'a Codex helper under a Claude lead');
+  assert(s.some(n => n.app === 'codex' && n.status === 'waiting'), 'a Codex cat at the door'); assert(s.some(n => n.app === 'claude' && n.status === 'waiting'));
+  assert(sampleState(48, 0).nodes.some(n => n.status === 'working' && n.tool?.length > 30), 'the sample needs a tool name longer than a row of the card');
+  ok('the sample has a Codex helper under a Claude lead, and both tools at the door');
+}
+
+function list() {
+  const rows = (nodes, seated) => see(nodes, seated).staff, quiet = { lastEventAt: 0, startedAt: 0, endedAt: 0 };
+  const some = rows([node('B', null, 'working', { startedAt: 5 }), node('b2', 'B', 'working', { startedAt: 9 }), node('b1', 'B', 'done', { startedAt: 6 }), node('deep', 'b1', 'working', { startedAt: 8 }), node('w', 'B', 'working', { kind: 'workflow' }), node('x', 'w', 'working', { startedAt: 7 }),
+    node('A', null, 'waiting', { startedAt: 7, waitingSince: NOW - 9 }), node('mid', 'A', 'done', quiet), node('low', 'mid', 'working'), node('Old', null, 'idle', quiet)]);
+  assert.deepEqual(some.map(r => [r.id, r.depth, r.boss, r.team]), [['A', 0, null, 'A'], ['mid', 1, 'A', 'A'], ['low', 2, 'mid', 'A'], ['B', 0, null, 'B'], ['b1', 1, 'B', 'B'], ['deep', 2, 'b1', 'B'], ['x', 1, 'B', 'B'], ['b2', 1, 'B', 'B']]);
+  ok('the staff list: by team, the lead first, helpers under whom they report to; a team that waits comes first; no old sessions');
+  const many = Array.from({ length: 7 }, (_, t) => [node('T' + t, null, 'working'), ...Array.from({ length: 12 }, (_, i) => node(`T${t}-${i}`, 'T' + t, i === 11 ? 'waiting' : 'working', { waitingSince: i === 11 ? NOW - 1000 * (t + 1) : null }))]).flat(), a = see([...many, node('Old', null, 'done', quiet)]);
+  const room = new Set([...a.teams.flatMap(t => [t.lead.id, ...t.members.map(m => m.node.id)]), ...a.queue.map(n => n.id)]);
+  assert.equal(a.staff.length, many.length); assert.equal(new Set(a.staff.map(r => r.id)).size, many.length); assert.equal(a.staffLeft, 1); for (const r of a.staff) assert.equal(r.inRoom, room.has(r.id), r.id); assert(a.staff.some(r => !r.inRoom));
+  ok(`the staff list has everyone once, also the ${a.staff.filter(r => !r.inRoom).length} of ${many.length} that the room has no place for, and says so`);
+  const secret = rows([node('S', null, 'working', { detail: 'SECRET', cwd: 'SECRET', sid: 'SECRET', surface: 'SECRET', model: 'SECRET', reason: 'SECRET' })]); assert(!JSON.stringify(secret).includes('SECRET'));
+  for (const r of [...some, ...secret, ...a.staff]) assert.deepEqual(Object.keys(r), ROW);
+  assert.deepEqual(ROW, ['id', 'team', 'depth', 'boss', 'name', 'app', 'status', 'tool', 'startedAt', 'endedAt', 'lastEventAt', 'waitingSince', 'waitCut', 'inRoom']); ok('a row of the list holds the fixed fields and no others');
+}
+
+// The page stands alone: nothing in it opens a page elsewhere, and what is behind it is "the engine". The word is not
+// looked for in strings only but kept out of public/ altogether, comments too, so nothing can slip through.
+function alone() {
+  const dir = path.join(root, 'public'), files = fs.readdirSync(dir, { recursive: true }).filter(f => fs.statSync(path.join(dir, f)).isFile());
+  for (const f of files) {
+    const has = fs.readFileSync(path.join(dir, f), 'utf8'), no = (what, bad) => assert(!bad.test(has), `${f} holds ${what}: ${has.match(bad)?.[0]}`);
+    no('the word', /dashboard/i); no('a web address', /\b(?:https?|wss?):\/\/(?!['"`])/i); no('the address of the engine', /58431|127\.0\.0\.1|localhost/); no('a link', /<a[\s>]|\.href\b|createElement\(\s*['"`]a['"`]|target=/i);
+    no('a way to another page', /window\.open|[^.\w]open\(['"`]|location\.(?:assign|replace)|location\s*=[^=]|<(?:iframe|form|object|embed|meta http)/i); no('a request that is not to the office itself', /fetch\((?!['"`]\/(?:connect|sign)\b)|EventSource\((?!['"`]\/live)|XMLHttpRequest|WebSocket|sendBeacon/);
+    if (f.endsWith('.html')) assert.deepEqual([...has.matchAll(/(?:href|src)="([^"]*)"/g)].map(m => m[1]), ['data:,', '/style.css', '/main.js']);
+  }
+  // what the server and the engine's keeper say, also in errors that no check brings about
+  for (const f of ['server.mjs', 'lib/engine.mjs', 'lib/settings.mjs']) for (const line of fs.readFileSync(path.join(root, f), 'utf8').split('\n')) assert(!/\b(?:the|a|an|no|this|that|your) dashboard\b/i.test(line.replace(/(^|\s)\/\/ .*/, '').replace('\\b([Tt])he dashboard\\b', '')), `${f} says: ${line.trim()}`);
+  ok(`nothing in the page leads to another page, and it never says the word for one (${files.length} files)`);
+}
+
+// the engine's folder has a name of its own; the old one may be named only where the licences are
+function names() {
+  const files = ['server.mjs', 'package.json', ...['lib', 'tools', 'public'].flatMap(d => fs.readdirSync(path.join(root, d)).map(f => d + '/' + f)), ...fs.readdirSync(root).filter(f => f.startsWith('start-'))];
+  for (const f of files.filter(f => !f.startsWith('tools/check'))) assert(!/cc-dashboard/i.test(fs.readFileSync(path.join(root, f), 'utf8')), f);
+  assert(![...fs.readdirSync(path.join(root, 'vendor')), ...fs.readdirSync(path.join(root, 'shots'))].some(f => /dashboard/i.test(f))); ok('no file of the office has or uses the old name of the engine\'s folder');
+}
+
+function sample() {
+  const seen = new Set(), all = new Set(); let longest = 0;
+  for (let t = 0; t < LENGTH; t += 0.5) {
+    const s = sampleState(t, 0), a = arrange(s, s.now, new Set(), { ...LIMITS, keep: KEEP });
+    a.teams.flatMap(x => [x.lead, ...x.members.map(m => m.node)]).forEach(n => { seen.add(n.status + (n.tool ? '+tool' : '')); all.add(n.name); });
+    assert.equal(a.teamsHidden + a.aliveHidden, 0); longest = Math.max(longest, a.queue.length);
+    if (t === LENGTH - 0.5) assert.equal(a.teams.length, 0, 'the room is empty when the run ends');
+  }
+  for (const s of ['working', 'working+tool', 'waiting', 'idle', 'done', 'failed']) assert(seen.has(s), s);
+  ok(`the sample passes through every state (${all.size} cats, ${longest} waiting at once, ${LENGTH} s)`);
+}
+
+async function server() {
+  const secret = 'SECRET-c:/private/path', streams = new Set(), asked = []; let crowd = 0;
+  const state = () => JSON.stringify({ now: Date.now(), runs: [{ name: secret }], nodes: [{ ...node('s:one', null, 'waiting'), name: 'Made-up session', detail: secret, cwd: secret, sid: secret, surface: secret, appId: secret, model: secret, waitingSince: Date.now() - 9000, tool: { name: 'Bash', summary: secret, since: 1 } }, { id: 'bad', status: 'odd' },
+    // helpers of a Claude session: what they run in is read from themselves only, not from their parent or their name
+    { ...node('s:lead', null, 'working'), name: 'tool-lead', app: 'claude' }, ...TOKENS.map(([tokens], i) => ({ ...node('k' + i, 's:lead', 'working'), name: 'tokens-' + i, tokens })), ...TOOLS.map(([app], i) => ({ ...node('t' + i, 's:lead', 'working'), name: `tool-${i} codex`, app })), ...Array.from({ length: crowd }, (_, i) => ({ ...node('q' + i, null, i === crowd - 1 ? 'waiting' : 'done'), name: i === crowd - 1 ? 'the last one waits' : 'crowd' })),
+    { ...node('odd', null, 'working'), name: 'od\u202ed \u001b]0;x\u0007na\u0000me \u200f\u2066\u{1F468}\u200d\u{1F4BB} \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645', tool: { name: 'Ba\u001bsh\u202e' } },
+    { ...node('cut', null, 'working'), name: 'c'.repeat(79) + '\u{1F431}', tool: { name: 't'.repeat(47) + '\u{1F431}' } }] });
+  const fake = http.createServer((q, r) => { asked.push(q.method + ' ' + q.url + ' ' + q.headers.host); if (q.url !== '/api/stream') { r.writeHead(404); return r.end('{}'); } r.writeHead(200, { 'content-type': 'text/event-stream' }); r.write(`event: state\ndata: ${state()}\n\n`); streams.add(r); r.on('close', () => streams.delete(r)); });
+  const listen = () => new Promise(r => fake.listen(58476, '127.0.0.1', r));
+  await listen();
+  const app = spawn(process.execPath, [path.join(root, 'server.mjs')], { env: { ...process.env, OFFICE_PORT: '58475', OFFICE_DASHBOARD: 'http://127.0.0.1:58476', OFFICE_START_ENGINE: '0' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  try {
+    await new Promise(r => app.stdout.once('data', r));
+    const ask = (p, o = {}) => new Promise((yes, no) => { const q = http.request({ host: '127.0.0.1', port: 58475, path: p, method: o.method ?? 'GET', headers: o.headers ?? {} }, r => { r.resume(); yes(r.statusCode); }); q.on('error', no); q.end(); });
+    const codes = await Promise.all([ask('/'), ask('/main.js'), ask('/vendor/three/build/three.module.js'), ask('/', { method: 'POST' }), ask('/', { headers: { host: 'evil.example' } }), ask('/../server.mjs'), ask('/%2e%2e/server.mjs'), ask('/README.md'), ask('/tools/check.mjs')]);
+    assert.deepEqual(codes, [200, 200, 200, 405, 403, 404, 404, 404, 404]); ok('serves its own page only; refuses POST, other hosts and other files');
+    assert.deepEqual(asked.splice(0).map(a => a.split(' ').slice(0, 2).join(' ')), ['GET /api/setup', 'GET /api/state']); ok('looks once for the engine at the start, then asks it for nothing while no live page is open');
+    assert.deepEqual(await Promise.all([ask('/vendor/engine/public/index.html'), ask('/vendor/engine/public/tour.js'), ask('/settings.json'), ask('/lib/engine.mjs')]), [404, 404, 404, 404]); ok('never serves the engine it carries, its settings or its own code');
+    let text = '';
+    const page = http.get({ host: '127.0.0.1', port: 58475, path: '/live' }, r => { r.setEncoding('utf8'); r.on('data', d => { text += d; }); });
+    page.on('error', () => {});
+    const until = async (what, ms = 9000) => { for (let t = 0; t < ms; t += 50) { if (text.includes(what)) return; await sleep(50); } throw new Error('never saw ' + what); };
+    await until('Made-up session');
+    assert(!text.includes('SECRET'), 'something private got through'); assert(text.includes('"tool":"Bash"')); assert(!text.includes('s:one'));
+    const fixed = ['id', 'parent', 'was', 'kind', 'app', 'name', 'status', 'tool', 'startedAt', 'endedAt', 'lastEventAt', 'waitingSince', 'waitCut', 'tokens']; for (const l of text.split('\n').filter(l => l.startsWith('data: {"now"')).slice(0, 1)) for (const n of JSON.parse(l.slice(6)).nodes) assert.deepEqual(Object.keys(n), fixed);
+    ok('passes on the tool name but no detail, folder, id or model');
+    const got = JSON.parse(text.slice(0, text.lastIndexOf('\n\n')).split('\n').filter(l => l.startsWith('data: {"now"')).at(-1).slice(6)).nodes;
+    TOOLS.forEach(([sent, given], i) => { const n = got.find(n => n.name === `tool-${i} codex`); assert(n && 'app' in n); assert.strictEqual(n.app, given, 'app ' + JSON.stringify(sent)); });
+    TOKENS.forEach(([sent, given], i) => assert.strictEqual(got.find(n => n.name === 'tokens-' + i).tokens, given, 'tokens ' + JSON.stringify(sent))); ok('passes on the token total as a number or nothing, and nothing of what it is made of');
+    { const odd = got.find(n => n.tool === 'Bash' && n.name.startsWith('odd')); assert.equal(odd?.name, 'odd ]0;xname \u{1F468}\u200d\u{1F4BB} \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645'); } ok('names lose control characters and those that turn the reading direction, and keep the joiners of emoji and Persian');
+    { const cut = got.find(n => n.name.startsWith('ccc')); assert.deepEqual([cut?.name, cut?.tool], ['c'.repeat(79), 't'.repeat(47)]); } ok('a long name is not cut in the middle of an emoji');
+    for (const p of ['/connect', '/connect/preview?tool=claude&action=install', '/live', '/sign']) for (const site of ['cross-site', 'same-site', 'none']) assert.equal(await ask(p, { headers: { 'sec-fetch-site': site } }), 403, p + ' ' + site); assert.equal(await ask('/sign', { headers: { 'sec-fetch-site': 'same-origin' } }), 200); ok('answers nothing but its files to a request that a browser marks as coming from another site');
+    { const held = await Promise.all(Array.from({ length: 49 }, () => new Promise((yes, no) => { const q = http.get({ host: '127.0.0.1', port: 58475, path: '/live', agent: false }, r => { r.resume(); yes(q); }); q.on('error', () => {}); q.on('close', () => no(new Error('refused'))); })));
+      assert.equal(await ask('/live'), 503); assert.equal(await ask('/'), 200); held.forEach(q => q.destroy()); await sleep(200); ok('at most 50 pages are served live at once; one more gets the page, but no stream'); }
+    // a page elsewhere may ask as often as it likes: what is refused gives its place back at once
+    { const refused = () => new Promise((yes, no) => { const s = net.connect(58475, '127.0.0.1', () => s.write('GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n')); let got = ''; s.on('data', d => { got += d; }); s.on('error', no); const late = setTimeout(() => { s.destroy(); no(new Error('a refusal keeps its connection')); }, 2000); s.on('end', () => { clearTimeout(late); yes(got.split(' ')[1]); }); });
+      for (let i = 0; i < 6; i++) assert.deepEqual(new Set(await Promise.all(Array.from({ length: 50 }, refused))), new Set(['403'])); assert.equal(await ask('/'), 200); ok('a refused request loses its connection, so 300 refusals leave room for the next page'); }
+    ok('passes on which tool it is only as claude or codex; unknown or missing becomes nothing');
+    // Nothing has changed for a while. A page that opens now gets that state with its age, not as if it were new
+    const first = () => new Promise((yes, no) => { let got = ''; const q = http.get({ host: '127.0.0.1', port: 58475, path: '/live', agent: false }, r => { r.setEncoding('utf8'); r.on('data', d => { got += d; const m = got.match(/data: (\{"now".*)\n\n/); if (m) { yes(JSON.parse(m[1]).now); q.destroy(); } }); }); q.on('error', e => (e.code === 'ECONNRESET' ? 0 : no(e))); });
+    await sleep(2500); assert(Math.abs(await first() - Date.now()) < 400, 'a kept state goes out with its old clock');
+    text = ''; for (const r of streams) r.destroy(); await new Promise(r => { fake.close(r); fake.closeAllConnections(); });
+    await until('"up":false'); ok('says so when the engine goes away'); const lostAt = Number(text.match(/"lostAt":(\d+)/)[1]); await sleep(1200); assert(Math.abs(await first() - lostAt) < 400, 'as last seen: the time of the last contact');
+    ok('a state that is kept goes out with its age, and with the time of the last contact once the engine has gone');
+    text = ''; crowd = 5000; await listen(); await until('"up":true'); await until('Made-up session'); await sleep(300); { const many = JSON.parse(text.match(/data: (\{"now".*)\n\n/)[1]).nodes; assert.equal(many.length, 2000); assert(many.some(n => n.name === 'the last one waits')); assert(text.length < 1e6); } ok('comes back by itself when the engine does; of 5000 sessions 2000 are passed on, and nobody who waits is left out');
+    // one message of the engine may be large, but not without end
+    { const block = (size, name) => { for (const r of streams) r.write(`event: state\ndata: ${JSON.stringify({ now: Date.now(), pad: 'x'.repeat(size), nodes: [{ ...node('big', null, 'working'), name }] })}\n\n`); };
+      text = ''; block(7e6, 'seven million'); await until('seven million'); text = ''; block(9e6, 'nine million'); await until('"up":false'); await until('"up":true'); assert(!text.includes('nine million')); assert.equal(await ask('/'), 200); ok('a message of the engine over 8 million letters is not read: the office lets go, stays up and asks again'); }
+    // the sessions go on while the last page closes, so that a state is always about to go out when the office lets go
+    crowd = 0; const goesOn = setInterval(() => { for (const r of streams) r.write(`event: state\ndata: ${state()}\n\n`); }, 60); await sleep(300); page.destroy(); await sleep(5900); clearInterval(goesOn);
+    assert.equal(streams.size, 0); assert.equal(app.exitCode, null, 'the office ends when the last page closes'); assert.equal(await ask('/'), 200); text = ''; assert(Math.abs(await first() - Date.now()) < 1500); ok('lets go of the engine after the last page has closed, also in the middle of much work, and is there for the next page');
+    assert(asked.every(a => a === 'GET /api/stream 127.0.0.1:58476'), asked.join()); ok(`only ever sent GET /api/stream (${asked.length} times)`);
+  } finally { app.kill(); fake.close(); fake.closeAllConnections(); }
+}
+
+function card() {
+  assert.deepEqual([0, 59e3, 60e3, 3599e3, 3600e3, 5400e3, 864e5, 3 * 864e5].map(span), ['0 s', '59 s', '1 min', '59 min', '1 h 0 min', '1 h 30 min', '1 day', '3 days']);
+  assert.equal(since(NOW - 864e5 + 1, NOW), clock(NOW - 864e5 + 1)); assert(since(NOW - 50 * 3600e3, NOW).endsWith(', ' + clock(NOW - 50 * 3600e3)), 'since when, without its day'); assert.match(since(NOW - 50 * 3600e3, NOW), new RegExp('^\\D*' + new Date(NOW - 50 * 3600e3).getDate() + '\\b')); assert.equal(ago(-5), 'just now'); assert.equal(text('<img src=x onerror="a">&'), '&lt;img src=x onerror=&quot;a&quot;&gt;&amp;'); assert.equal(text(null), ''); ok('a card says how long in words, and a name can never become markup');
+}
+
+// what the engine may say about tokens, and what the page may get
+const TOKENS = [[{ in: 1, out: 2, cw: 3, cr: 4, total: 79813, helpers: 0, estimated: true }, 79813], [{ total: 0 }, 0], [{ total: 12.6 }, 13], [null, null], [undefined, null], [5000, null], ['5000', null], [{}, null], [{ total: null }, null], [{ total: '7' }, null], [{ total: -4 }, null], [{ total: { a: 1 } }, null], [{ total: [9] }, null]];
+const NAME = 'cats on the clock';
+function name() {
+  const text = f => fs.readFileSync(path.join(root, f), 'utf8'), page = text('public/index.html');
+  assert(page.includes(`<title>${NAME}</title>`)); assert(text('README.md').startsWith(`# ${NAME}\n`)); assert.equal(JSON.parse(text('package.json')).name, 'cats-on-the-clock'); assert(text('public/tour.js').includes(NAME));
+  assert(text('public/connect.js').includes(`<h2>${NAME}</h2><p class="tag">i thought i was timing them.</p>`)); assert(text('start-office.cmd').includes('title ' + NAME)); assert(text('start-office.sh').includes(NAME)); assert.equal(FOLDER, 'cats-on-the-clock');
+  for (const f of ['README.md', 'public/connect.js']) assert.equal(text(f).split('Published by @waitingonthecat').length, 2, f);
+  for (const f of ['README.md', 'public/index.html', 'public/connect.js', 'public/tour.js', 'public/card.js', 'start-office.cmd', 'start-office.sh', 'start-office.command']) assert(!/\bOffice\b/.test(text(f)), 'the working name is still in ' + f);
+  ok('the name: title, header, welcome, tour, README, package and launchers; the working name is gone from what a user reads');
+}
+
+function release() {
+  const text = f => fs.readFileSync(path.join(root, f), 'utf8'), { version, license } = JSON.parse(text('package.json')), log = text('CHANGELOG.md').match(/^## (\d+\.\d+\.\d+) \(\d{4}-\d\d-\d\d\)$/m);
+  assert.equal(log?.[1], version, 'the changelog does not begin with this version'); assert.equal(license, 'MIT'); assert(text('LICENSE').startsWith('MIT License\n\nCopyright (c) 2026 kik2017 (@waitingonthecat)\n'));
+  const notices = text('NOTICES.md'), three = text('vendor/three/build/three.core.js').match(/REVISION\s*=\s*"(\d+)"|REVISION\s*=\s*'(\d+)'/), engine = JSON.parse(text('vendor/engine.json'));
+  assert(notices.includes(`three.js 0.${three?.[1] ?? three?.[2]}.0`)); assert(notices.includes(`${engine.name} ${engine.version}`)); assert(notices.includes(`Node.js ${NODE}`)); assert(text('public/main.js').includes('© 2026 @waitingonthecat · MIT'));
+  for (const f of ['vendor/three/LICENSE', 'vendor/engine/LICENSE']) assert(notices.includes(f) && fs.existsSync(path.join(root, f)));
+  const seen = [...text('README.md').matchAll(/\]\((?!https?:|#)([^)]+)\)|src="(?!https?:)([^"]+)"/g)].map(m => m[1] ?? m[2]); for (const p of seen) assert(fs.existsSync(path.join(root, p)), 'the README points at a missing ' + p);
+  // what the program refers to is there, and what the README tells to type exists
+  const readme = text('README.md'), { scripts } = JSON.parse(text('package.json')); assert(text('public/connect.js').includes('The README says how to take them out') && readme.includes('\n## Moved or replaced the folder\n')); 
+  // the words the README tells people to look for are the panel's own, and its example of an entry taken out by hand is right
+  const panel = text('public/connect.js'); for (const word of ['Show my sessions', 'Finish connecting', 'Partly connected', 'Found on this computer', 'Disconnect']) assert(readme.includes(word) && panel.includes(word), word); assert(panel.includes('neither Finish connecting nor Disconnect does it')); assert(!/\b1[4-7] (of|entries|events|hooks|lines)\b/.test(readme + text('docs/details.md')), 'a count of entries, which changes with the version of Claude Code');
+  { const [before, after] = [...readme.matchAll(/```json\n("SessionStart"[^]*?)```/g)].map(m => JSON.parse(`{${m[1]}}`).SessionStart); assert.equal(before.length, 2); assert(before[1].hooks[0].args[0].endsWith('/vendor/engine/hook-forward.mjs')); assert.deepEqual(after, before.slice(0, 1)); }
+  assert(readme.includes('{ "port": 58480 }') && text('server.mjs').includes('58480'));
+  // what the panel says to write for another address is something the office reads, and is in the README; a mistake in the file is called one
+  { const says = more => Connect.prototype.engine.call({ info: { address: 'http://127.0.0.1:58431', needs: '0.3.0', version: '0.2.0', mayStart: true, mistake: false, ...more } })[1], tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'office-check-')), 'settings.json');
+    try { for (const state of ['other', 'old']) { const line = says({ state }).match(/<code>(\{.*?\})<\/code>/)[1]; fs.writeFileSync(tmp, line); const { engine, notes, startEngine } = readSettings(tmp, {}); assert.deepEqual([engine, notes, startEngine], ['http://127.0.0.1:58490', [], true]); assert(readme.includes(line.slice(2))); assert(!says({ state, address: 'http://127.0.0.1:58490' }).includes('58490" }')); }
+      const both = [...readme.matchAll(/```json\n(\{ "port".*)\n```/g)].at(-1)[1]; fs.writeFileSync(tmp, both); assert.deepEqual([readSettings(tmp, {}).port, readSettings(tmp, {}).engine], [58480, 'http://127.0.0.1:58490']);
+      fs.writeFileSync(tmp, '{ port: 58487 }'); const { startEngine: mayStart, mistake } = readSettings(tmp, {}); for (const state of ['missing', 'old']) { assert.match(says({ state, mayStart, mistake }), /There is a mistake in/); assert(!says({ state, mayStart, mistake }).includes('startEngine')); assert.match(says({ state, mayStart: false }), /is set not to start.*startEngine/); }
+    } finally { fs.rmSync(path.dirname(tmp), { recursive: true, force: true }); } } ok('the panel shows what to write for another address of the engine, and says when settings.json has a mistake in it');
+  for (const [, c] of readme.matchAll(/npm run (\w+)/g)) assert(scripts[c], c); for (const [, f] of readme.matchAll(/\bnode ([\w/.-]+\.mjs)/g)) assert(fs.existsSync(path.join(root, f)), f);
+  // a download: the README's links work in it, and nothing in it speaks as it did when this was a private thing. The engine is an unchanged copy
+  if (inGit()) for (const target of TARGETS) { const files = contents(target), sent = files.map(c => c.name); for (const p of seen) assert(sent.includes(p), `the README points at ${p}, which no download has`); for (const f of files.filter(f => !f.name.startsWith('vendor/') && !/\.(png|woff2?)$/.test(f.name))) assert(!/private prototype|\bowner\b|not announced|not to be published/i.test(f.data.toString()), `${f.name} is written for insiders`); }
+  assert.deepEqual(TARGETS, ['win-x64', 'win-arm64', 'darwin-x64', 'darwin-arm64', 'linux-x64', 'linux-arm64']); assert(Object.values(SUMS).every(s => /^[0-9a-f]{64}$/.test(s)) && new Set(Object.values(SUMS)).size === 6);
+  assert(notes(text('CHANGELOG.md'), version).includes('The first release.') || version !== '1.0.0'); assert.throws(() => notes(text('CHANGELOG.md'), '0.0.1')); assert.throws(() => notes('## 2.0.0 (2027-01-01)\n\n## 1.0.0 (2026-01-01)\n\n- x\n', '2.0.0'));
+  for (const f of fs.readdirSync(path.join(root, '.github', 'workflows'))) for (const [, used] of text('.github/workflows/' + f).matchAll(/uses:\s*(\S+)/g)) assert.match(used, /@[0-9a-f]{40}$/, `${f}: ${used} is not pinned to a commit`);
+  // only the job that makes the draft may write, and it runs nothing of ours
+  const [, build, draft] = text('.github/workflows/release.yml').match(/\n  build:\n([^]*)\n  draft:\n([^]*)$/); assert(!/write/.test(build)); assert(/retention-days: 1\n/.test(build), 'the files handed on are kept for more than a day'); assert(/contents: write/.test(draft)); assert(!/checkout|setup-node|\bnode\b|npm/.test(draft), 'the job that may write runs code');
+  assert(/gh release create .*--draft/.test(draft)); assert(!/--draft=false|release edit/.test(text('.github/workflows/release.yml')));
+  if (process.platform !== 'win32') for (const f of ['start-office.sh', 'start-office.command']) assert(fs.statSync(path.join(root, f)).mode & 0o100, f + ' may not be run');
+  ok(`version ${version}: the changelog, the licence and the notices agree with what is here`);
+}
+
+// What everybody may read: nothing in it may come from the computer it was made on.
+function traces() {
+  const built = new Set(['data', 'dist', 'runtime', 'node_modules']), away = new Set(['.git', '.private', 'vendor', 'settings.json', 'shots']), files = [], walk = dir => { for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) if (!built.has(e.name) && (dir || !away.has(e.name))) e.isDirectory() ? walk(path.join(dir, e.name)) : files.push(path.join(dir, e.name)); };
+  walk(''); const plain = s => s.replaceAll('\\\\', '/').replaceAll('\\', '/').toLowerCase(), home = plain(os.homedir()), here = plain(path.resolve(root));
+  for (const f of files.filter(f => !f.endsWith('.log'))) { const said = fs.readFileSync(path.join(root, f), 'utf8'), low = plain(said);
+    assert(home.length < 4 || !low.includes(home), f + ' names a home folder'); assert(here.length < 4 || !low.includes(here), f + ' names the folder it lies in'); assert(!/[\w.+-]+@[\w-]+\.(?:com|net|org|io|dev)\b/i.test(said), f + ' has an e-mail address'); }
+  ok(`no home folder, no path of this computer and no e-mail address in the ${files.length} files that are not carried from elsewhere`);
+}
+
+function paper() {
+  assert.deepEqual([null, undefined, NaN, '5', 0, 1, 1e5, 1e5 + 1, 1e6, 2e6, 1e7, 5e7, 1e8, 4e8, 1e12].map(bundles), [0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+  assert.deepEqual([null, -1, 0, 999, 1e5, 340400, 999600, 1e6, 2702359, 414661857, 2e9].map(tokenText), ['', '', 'under 1 thousand', 'under 1 thousand', 'about 100 thousand', 'about 340 thousand', 'about 1 million', 'about 1 million', 'about 2.7 million', 'about 415 million', 'about 2 billion']);
+  const steps = new Set(), last = new Map(); let none = false;
+  for (let t = 0; t < LENGTH; t += 0.5) for (const n of sampleState(t, 0).nodes) { assert(n.tokens === null || Number.isInteger(n.tokens)); assert((n.tokens ?? 0) >= (last.get(n.id) ?? 0)); last.set(n.id, n.tokens); steps.add(bundles(n.tokens)); none ||= n.status === 'done' && n.tokens === null; }
+  assert.deepEqual([...steps].sort(), [0, 1, 2, 3, 4, 5]); assert(none); ok('paper on a desk: five steps of ten times each, none without a figure; the sample shows them all, and never less than before');
+}
+
+// what is worth a sound, and that many events make one
+async function sound() {
+  const n = (id, status, more = {}) => ({ id, status, kind: 'session', was: null, waitingSince: status === 'waiting' ? 5 : null, ...more }), ear = new Ear();
+  const hear = (...nodes) => ear.hear(nodes);
+  assert.equal(hear(n('a', 'waiting'), n('b', 'working'), n('c', 'failed')), null);      // what was so before the page was opened
+  assert.equal(hear(n('a', 'waiting'), n('b', 'working'), n('c', 'failed')), null);
+  assert.equal(hear(n('a', 'waiting'), n('b', 'waiting', { waitingSince: 9 })), 'knock'); assert.equal(hear(n('a', 'working'), n('b', 'waiting', { waitingSince: 9 })), 'done');
+  assert.equal(hear(n('a', 'done'), n('b', 'failed')), 'failed'); assert.equal(hear(n('a', 'done')), null); assert.equal(hear(n('a', 'done'), n('b', 'failed')), null);      // gone and back again
+  assert.equal(hear(n('a', 'done'), n('x', 'done'), n('y', 'failed')), null); assert.equal(hear(n('a', 'idle'), n('x', 'working')), null);      // old news, and nothing to say
+  assert.equal(hear(n('p:1', 'waiting')), 'knock'); assert.equal(hear(n('real', 'waiting', { was: 'p:1' })), null); assert.equal(hear(n('real', 'waiting', { waitingSince: 77 })), 'knock');      // the same cat under its real id; then another wait
+  assert.equal(hear(n('w', 'waiting', { kind: 'workflow' })), null);
+  ear.forget(); assert.equal(hear(n('z', 'waiting')), null);
+  // the whole sample run, a tenth of a second at a time: each sound belongs to a step of the run
+  const by = { knock: 0, done: 0, failed: 0 }, e2 = new Ear(); for (let t = 0; t < LENGTH; t += 0.1) { const k = e2.hear(sampleState(t, 0).nodes); if (k) by[k]++; }
+  assert.equal(by.knock, 3); assert.equal(by.failed, 1); assert(by.done >= 10);
+  const all = ['knock', 'failed', 'done'], quiet = new Sound({ context: () => assert.fail('sound was made while it is off') }); all.forEach(k => quiet.tell(k)); assert.deepEqual([quiet.on, quiet.ctx, quiet.played], [false, null, []]);
+  const node = () => new Proxy(() => {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : node()), set: () => true, apply: () => node() }), fake = { state: 'running', sampleRate: 100, currentTime: 0, destination: {}, createGain: node, createOscillator: node, createBiquadFilter: node, createBufferSource: node, createBuffer: () => ({ getChannelData: () => [] }) };
+  const s = new Sound({ context: () => fake }); s.set(true); await sleep(5); for (let i = 0; i < 40; i++) s.tell(['done', 'failed', 'knock'][i % 3]);
+  assert.deepEqual(s.played, ['done']); await sleep(1700); assert.deepEqual(s.played, ['done', 'knock']);
+  s.set(false); s.tell('knock'); await sleep(20); assert.equal(s.played.length, 2);
+  ok('sound: off until switched on; a knock, an answer, an end and a failure are heard once each, old news never; 40 events at once make one sound and one more after it');
+}
+
+rules(); marks(); paper(); name(); release(); traces(); await sound(); card(); list(); alone(); names(); sample(); (await import('./check-walks.mjs')).walks(ok); await server(); await connectChecks(); await (await import('./check-page.mjs')).pageChecks(ok);
+console.log('all checks passed');

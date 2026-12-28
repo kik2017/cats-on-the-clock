@@ -1,0 +1,168 @@
+// The room: a small old public office. Plaster walls with a painted lower half, oak, petrol paint, and in the
+// foreground the one door everybody has to queue at: yours. Few things stand about, on purpose.
+import * as THREE from 'three';
+import { part, mesh, box, soft, ball, rod, cone, canvasTexture, contactShadow, seeded } from './shapes.js';
+import { PAINT } from './theme.js';
+
+export const DOOR = { x: -7.35, z: 6.0, yaw: 0.35 };             // your door, turned a little towards the queue
+const n = { x: Math.sin(DOOR.yaw), z: Math.cos(DOOR.yaw) }, along = { x: Math.cos(DOOR.yaw), z: -Math.sin(DOOR.yaw) };
+const LANE = 7.26, STEP = 1.9, STAGGER = [0, -0.03, -0.08, 0.05, 0.16, -0.08, 0.10, -0.05], LEAN = [0, 0, 0.16, -0.2, 0.05, 0.22, -0.12, 0.1];
+// where the waiting cats sit: the first at the door, the others along the front; not quite in a straight line
+const along0 = (i, step = STEP) => (i === 0
+  ? { x: DOOR.x + n.x * 1.12 + 0.1, z: DOOR.z + n.z * 1.12, yaw: -2.05 }
+  : { x: DOOR.x + n.x * 1.12 + 0.12 + i * step, z: LANE + STAGGER[i], yaw: (i === 1 ? -1.3 : -0.92) + LEAN[i] });
+// Two plans of the same room. Wide: the teams two by two. Tall, for a picture that is higher than it is wide: a hall
+// with one team behind the other and an aisle beside them, from the staff door down to yours; the queue turns up the aisle.
+// row: so many cats wait in a line along the front, step apart; the rest up the aisle. x0, x1, front: the floor. floor: how far the boards go on in front, for the eye only. back: the back wall for 1, 2, ... rows
+// of teams. slots: the places for teams. door: the staff door. more: where "+3 more" stands when the queue is longer.
+export const SIGN = 'DEPARTMENT OF CAT AFFAIRS';
+export const WIDE = { name: 'wide', x0: -9.7, x1: 9.7, front: 8.7, floor: 8.7, wall: 2.9, back: [-4.2, -10.95], door: 0, spot: i => along0(i), step: STEP, row: 8, more: { x: 8.75, z: 7.35 },
+  slots: [{ x: -4.6, z: 0, row: 1 }, { x: 4.6, z: 0, row: 1 }, { x: -4.6, z: -6.75, row: 2 }, { x: 4.6, z: -6.75, row: 2 }],
+  windows: [-7.9, -6.75, -5.6, -4.45, -3.3], clock: 0, sign: { x: 4.2, w: 5.6 }, drawers: 7.95, plant: { x: 8.95, z: 4.7 } };
+export const TALL = { name: 'tall', x0: -9.7, x1: 1.95, front: 8.7, floor: 15, wall: 2.9, back: [-4.2, -10.95, -17.7, -24.45], door: 0.55,
+  spot: i => (i < 4 ? along0(i, 2.25) : { x: 1.2 + STAGGER[i], z: LANE - 2.3 * (i - 3), yaw: -0.5 + LEAN[i] }), step: 2.25, row: 4, more: { x: 1.2, z: -3.3 },
+  slots: [0, 1, 2, 3].map(i => ({ x: -4.6, z: -6.75 * i, row: i + 1 })),
+  windows: [-7.9, -6.75, -5.6], clock: -4.5, sign: { x: -1.75, w: 4.4 }, drawers: -2.0, plant: { x: -9.05, z: 3.0 } };
+export const queueSpot = WIDE.spot;
+const FONT = 'Bahnschrift, "DIN Alternate", "Gill Sans", system-ui, sans-serif';
+
+const boards = canvasTexture(1024, 1024, (g, w) => {
+  const r = seeded(11), rows = 14, h = w / rows;
+  for (let j = 0; j < rows; j++) {
+    let x = -r() * 400;
+    while (x < w) {
+      const l = 420 + r() * 380, v = r() - 0.5;
+      g.fillStyle = `hsl(${31 + v * 3} ${36 + v * 5}% ${62.5 + v * 4.5}%)`; g.fillRect(x, j * h, l, h);
+      g.strokeStyle = 'rgba(92,62,38,.22)'; g.lineWidth = 2; g.strokeRect(x, j * h, l, h);
+      x += l;
+    }
+  }
+});
+boards.wrapS = boards.wrapT = THREE.RepeatWrapping;
+
+const letters = (text, w, h, { ink = PAINT.ink, paper = null, size = 0.7, spacing = 0 } = {}) => new THREE.MeshBasicMaterial({ transparent: !paper, map: canvasTexture(1024, Math.round(1024 * h / w), (g, W, H) => {
+  if (paper) { g.fillStyle = paper; g.fillRect(0, 0, W, H); }
+  g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${H * size}px ${FONT}`; g.letterSpacing = spacing * H + 'px';
+  const wide = g.measureText(text).width / (W * 0.97); if (wide > 1) { g.font = `700 ${H * size / wide}px ${FONT}`; g.letterSpacing = spacing * H / wide + 'px'; }
+  g.fillText(text, W / 2 + spacing * H / 2, H * 0.55);
+}) });
+
+// a door on a hinge in an opening whose face is at z = 0
+function doorway(width, height, { leaf, frame, inside, thick = 0.14, panes = false }) {
+  const o = new THREE.Group();
+  const beyond = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ color: inside })); beyond.position.set(0, height / 2, -0.10); o.add(beyond);
+  o.add(mesh([
+    ...[-1, 1].map(s => part(box(thick, height + thick, 0.26), frame, [s * (width + thick) / 2, (height + thick) / 2, 0.03])), part(box(width + thick * 2, thick, 0.26), frame, [0, height + thick / 2, 0.03]),
+  ]));
+  const hinge = new THREE.Group(); hinge.position.set(-width / 2, 0, 0.02); o.add(hinge);
+  const lighter = new THREE.Color(leaf).offsetHSL(0, 0, 0.045);
+  hinge.add(mesh([
+    part(soft(width - 0.02, height - 0.02, 0.07, 0.015), leaf, [width / 2, height / 2, 0]),
+    part(box(width - 0.36, height * 0.40, 0.085), panes ? '#D8E2D6' : lighter, [width / 2, height * 0.70, 0]), part(box(width - 0.36, height * 0.28, 0.085), lighter, [width / 2, height * 0.25, 0]),
+    ...(panes ? [part(box(0.04, height * 0.40, 0.095), leaf, [width / 2, height * 0.70, 0])] : []),
+    part(ball(0.06, 1), '#D8B35E', [width - 0.13, height * 0.46, 0.085]), part(rod(0.05, 0.05, 0.02, 12), '#D8B35E', [width - 0.13, height * 0.46, 0.045], [Math.PI / 2, 0, 0]),
+  ]));
+  return { object: o, hinge, open: 0, beyond };
+}
+
+export class Room {
+  constructor(plan = WIDE, sign = SIGN) {
+    this.plan = plan;
+    const ROOM = plan, o = this.object = new THREE.Group(), W = ROOM.x1 - ROOM.x0, cx = (ROOM.x0 + ROOM.x1) / 2, H = ROOM.wall, HALF = 1.05;
+    this.back = ROOM.back[0]; this.run = 0;
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(W, 1).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: boards })); this.floor.receiveShadow = true; o.add(this.floor);
+    this.slab = mesh([part(box(W + 0.36, 0.32, 1), PAINT.petrol, [-0.06, -0.165, 0])]); o.add(this.slab);
+    // boards worn by paws in front of your door
+    const worn = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 2.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: canvasTexture(512, 256, (g, w, h) => {
+      const r = seeded(8), soft = g.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, h / 2);
+      soft.addColorStop(0, 'rgba(70,45,28,.20)'); soft.addColorStop(1, 'rgba(70,45,28,0)');
+      g.fillStyle = soft; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 46; i++) { const x = w * (0.2 + r() * 0.6), y = h * (0.2 + r() * 0.6), l = 10 + r() * 34, q = r() * 0.8 - 0.4; g.strokeStyle = `rgba(70,45,28,${0.10 + r() * 0.12})`; g.lineWidth = 1 + r() * 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + l, y + l * q); g.stroke(); }
+    }) })); worn.position.set(DOOR.x + n.x * 0.9, 0.006, DOOR.z + n.z * 0.9); worn.rotation.y = DOOR.yaw; worn.userData.own = true; o.add(worn);
+
+    // back wall: painted lower half, a row of high windows, one plain door for the staff
+    const back = this.backWall = new THREE.Group(); o.add(back);
+    const dw = 1.2, dh = 1.75, p = [], seg = (x0, x1, y0, y1, c) => p.push(part(box(x1 - x0, y1 - y0, 0.2), c, [(x0 + x1) / 2, (y0 + y1) / 2, -0.1]));
+    const dx = plan.door;
+    for (const [a, b] of [[ROOM.x0 - 0.2, dx - dw / 2], [dx + dw / 2, ROOM.x1]]) { seg(a, b, 0, HALF, PAINT.dado); seg(a, b, HALF, H, PAINT.wall); p.push(part(box(b - a, 0.055, 0.25), PAINT.petrol, [(a + b) / 2, HALF, -0.095]), part(box(b - a, 0.13, 0.25), PAINT.petrol, [(a + b) / 2, 0.065, -0.095])); }
+    seg(dx - dw / 2, dx + dw / 2, dh, H, PAINT.wall);
+    p.push(part(box(W + 0.2, 0.05, 0.22), PAINT.petrol, [cx - 0.1, H + 0.025, -0.1]));
+    back.add(mesh(p));
+    this.staff = doorway(dw, dh, { leaf: PAINT.dado, frame: PAINT.petrol, inside: '#22302F', thick: 0.08 }); this.staff.beyond.position.z = -1.45; this.staff.object.position.x = dx; back.add(this.staff.object);
+    back.add(mesh([part(box(dw, 0.04, 1.4), '#7D6A55', [dx, -0.02, -0.8])]));
+    const glass = [], bars = [];
+    for (const x of plan.windows) {
+      glass.push(part(new THREE.PlaneGeometry(0.9, 1.15), '#DCE6DA', [x, 2.02, 0.008]));
+      for (const s of [-1, 1]) bars.push(part(box(0.06, 1.27, 0.07), PAINT.petrol, [x + s * 0.48, 2.02, 0.02]));
+      for (const y of [1.41, 2.22, 2.63]) bars.push(part(box(1.0, y === 2.22 ? 0.04 : 0.06, 0.07), PAINT.petrol, [x, y, 0.02]));
+    }
+    back.add(new THREE.Mesh(mesh(glass).geometry, new THREE.MeshBasicMaterial({ vertexColors: true })), mesh(bars));
+    // the name of the house, and the clock, which tells the real time of day
+    const title = this.title = new THREE.Mesh(new THREE.PlaneGeometry(plan.sign.w, 0.42)); this.setSign(sign); title.position.set(plan.sign.x, 2.36, 0.012); title.userData.own = true; back.add(title);
+    const kx = plan.clock, ky = 2.36;
+    back.add(mesh([part(rod(0.30, 0.30, 0.07, 32), PAINT.petrol, [kx, ky, 0.03], [Math.PI / 2, 0, 0]), part(rod(0.255, 0.255, 0.02, 32), PAINT.paper, [kx, ky, 0.07], [Math.PI / 2, 0, 0]), ...Array.from({ length: 12 }, (_, i) => part(box(0.018, i % 3 ? 0.03 : 0.055, 0.01), PAINT.petrol, [kx + Math.sin(i * Math.PI / 6) * 0.21, ky + Math.cos(i * Math.PI / 6) * 0.21, 0.083], [0, 0, -i * Math.PI / 6]))]));
+    this.hands = [[0.12, 0.028], [0.185, 0.018]].map(([l, w]) => { const m = mesh([part(box(w, l, 0.01), PAINT.ink, [0, l / 2, 0])], { cast: false }); m.position.set(kx, ky, 0.09); back.add(m); return m; });
+    // a wall of card drawers: the one big piece of furniture
+    const drawers = [part(soft(2.5, 1.62, 0.5, 0.02), PAINT.walnut, [0, 0.81, 0.28])], cards = new THREE.Group(); cards.position.x = plan.drawers; back.add(cards);
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 6; i++) { const x = -1.01 + i * 0.404, y = 0.25 + j * 0.29; drawers.push(part(box(0.36, 0.245, 0.04), PAINT.oak, [x, y, 0.53]), part(box(0.15, 0.075, 0.02), PAINT.paper, [x, y + 0.035, 0.555]), part(box(0.10, 0.022, 0.03), '#C9A860', [x, y - 0.055, 0.56])); }
+    cards.add(mesh(drawers)); const ds = contactShadow(3.4, 1.7); ds.position.set(0, 0.021, 0.35); cards.add(ds);
+
+    // left wall
+    const left = this.leftWall = new THREE.Group(); o.add(left);
+    this.leftPart = mesh([part(box(0.2, HALF, 1), PAINT.dado, [ROOM.x0 - 0.1, HALF / 2, 0]), part(box(0.2, H - HALF, 1), PAINT.wall, [ROOM.x0 - 0.1, (H + HALF) / 2, 0]), part(box(0.25, 0.055, 1.003), PAINT.petrol, [ROOM.x0 - 0.095, HALF, 0]), part(box(0.25, 0.13, 1.003), PAINT.petrol, [ROOM.x0 - 0.095, 0.065, 0]), part(box(0.22, 0.05, 1.003), PAINT.petrol, [ROOM.x0 - 0.1, H + 0.025, 0])]);
+    left.add(this.leftPart);
+
+    // your office: a front with the door in it, low rails behind, and a very large empty chair
+    const w = 4.0, yw = 1.42, yh = 1.95, yH = 2.12, front = new THREE.Group(); front.position.set(DOOR.x, 0, DOOR.z); front.rotation.y = DOOR.yaw; o.add(front);
+    const q = [], side = (w - yw) / 2;
+    for (const s of [-1, 1]) { const x = s * (w + yw) / 4; q.push(part(box(side, HALF, 0.16), PAINT.dado, [x, HALF / 2, -0.08]), part(box(side, yH - HALF, 0.16), PAINT.wall, [x, (yH + HALF) / 2, -0.08]), part(box(side, 0.055, 0.21), PAINT.petrol, [x, HALF, -0.075]), part(box(side, 0.13, 0.21), PAINT.petrol, [x, 0.065, -0.075]), part(box(side, 0.06, 0.2), PAINT.petrol, [x, yH + 0.03, -0.08])); }
+    front.add(mesh(q));
+    this.yours = doorway(yw, yh, { leaf: PAINT.petrol, frame: PAINT.petrolDeep, inside: '#F3E2B8', thick: 0.17 }); front.add(this.yours.object);
+    const sw = 1.62, sh = 0.62, sy = yh + 0.17 + sh / 2 + 0.05;
+    front.add(mesh([part(soft(sw + 0.12, sh + 0.12, 0.10, 0.02), PAINT.petrolDeep, [0, sy, 0.05])]));
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), letters('YOU', sw, sh, { paper: PAINT.paper, ink: PAINT.petrolDeep, size: 0.86, spacing: 0.10 })); plate.position.set(0, sy, 0.105); plate.userData.own = true; front.add(plate);
+    const A = { x: DOOR.x - along.x * w / 2, z: DOOR.z - along.z * w / 2 }, B = { x: DOOR.x + along.x * w / 2, z: DOOR.z + along.z * w / 2 }, zb = 3.95;
+    o.add(mesh([
+      part(box(0.12, 0.72, B.z - zb), PAINT.dado, [B.x - 0.06, 0.36, (B.z + zb) / 2]), part(box(0.18, 0.05, B.z - zb + 0.06), PAINT.petrol, [B.x - 0.06, 0.745, (B.z + zb) / 2]),
+      part(box(B.x - ROOM.x0, 0.72, 0.12), PAINT.dado, [(B.x + ROOM.x0) / 2, 0.36, zb]), part(box(B.x - ROOM.x0, 0.05, 0.18), PAINT.petrol, [(B.x + ROOM.x0) / 2, 0.745, zb]),
+      part(soft(0.95, 1.05, 0.22, 0.09), PAINT.walnut, [-7.6, 1.32, 4.42], [-0.1, 0.5, 0]), part(soft(1.0, 0.2, 0.95, 0.08), PAINT.walnut, [-7.45, 0.85, 4.85], [0, 0.5, 0]), part(rod(0.07, 0.07, 0.75, 8), PAINT.petrolDeep, [-7.45, 0.4, 4.85]),
+    ]));
+    // the runner reaches one place past the last one waiting
+    this.runner = mesh([part(box(1, 0.022, 1.5), PAINT.runnerEdge, [0.5, 0.011, 0]), part(box(1, 0.026, 1.3), PAINT.runner, [0.5, 0.013, 0])], { cast: false }); this.runner.position.set(queueSpot(0).x - 1.0, 0, LANE); o.add(this.runner);
+    this.runEnd = mesh([part(box(0.1, 0.024, 1.5), PAINT.runnerEdge, [0, 0.0145, 0])], { cast: false }); o.add(this.runEnd);
+
+    // one plant, a big one
+    const r = seeded(4), leaves = [part(rod(0.46, 0.34, 0.62, 14), PAINT.petrol, [0, 0.31, 0]), part(rod(0.41, 0.41, 0.02, 14), '#4A3A2C', [0, 0.62, 0])];
+    for (let i = 0; i < 13; i++) { const a = i * 2.4, t = 0.18 + 0.75 * i / 13, l = 1.5 - i * 0.05 + r() * 0.2; leaves.push(part(cone(0.17, l, 4), ['#57745A', '#4B6850', '#658264'][i % 3], [Math.sin(a) * Math.sin(t) * l * 0.5, 0.6 + Math.cos(t) * l * 0.5, Math.cos(a) * Math.sin(t) * l * 0.5], [t * Math.cos(a), 0, -t * Math.sin(a)], [1, 1, 0.5])); }
+    const plant = new THREE.Group(); plant.add(mesh(leaves), contactShadow(1.9, 1.9)); plant.position.set(plan.plant.x, 0, plan.plant.z); o.add(plant);
+
+    this.fixed = [{ x0: ROOM.x0, x1: B.x + 0.1, z0: zb - 0.1, z1: DOOR.z + 0.55 }, { x0: plan.plant.x - 0.55, x1: plan.plant.x + 0.55, z0: plan.plant.z - 0.5, z1: plan.plant.z + 0.5 }];
+    this.place();
+  }
+  setSign(words) { const was = this.title.material; this.title.material = letters(words, this.plan.sign.w, 0.42, { ink: PAINT.petrol, size: 0.86, spacing: 0.10 }); was?.map?.dispose(); was?.dispose(); }      // painted, so it can only ever be letters
+  setRows(rows) { this.want = this.plan.back[rows - 1]; }
+  obstacles() { const z = this.want, x = this.plan.drawers; return [...this.fixed, { x0: x - 1.35, x1: x + 1.35, z0: z, z1: z + 0.6 }]; }
+  place() {
+    const ROOM = this.plan, z = this.back, d = ROOM.floor - z, m = (ROOM.floor + z) / 2, W = ROOM.x1 - ROOM.x0;
+    this.floor.scale.z = d; this.floor.position.set((ROOM.x0 + ROOM.x1) / 2, 0, m);
+    const uv = this.floor.geometry.attributes.uv;
+    for (let i = 0; i < 4; i++) uv.setXY(i, (i % 2) * W / 7, i < 2 ? d / 7 : 0);
+    uv.needsUpdate = true;
+    this.slab.scale.set(1, 1, d + 0.2); this.slab.position.set((ROOM.x0 + ROOM.x1) / 2, -0.012, m - 0.05);
+    this.backWall.position.z = z;
+    this.leftPart.scale.z = d - 0.02; this.leftPart.position.z = m - 0.01;
+  }
+  update(dt, waiting, answered, staffBusy, camera, calm = false) {
+    this.want ??= this.back;
+    if (Math.abs(this.want - this.back) > 0.01) { this.back += (this.want - this.back) * Math.min(1, dt * 3.2); this.place(); }
+    else if (this.back !== this.want) { this.back = this.want; this.place(); }
+    const swing = (door, want, by) => { door.open += (want - door.open) * (calm ? 1 : Math.min(1, dt * 6)); door.hinge.rotation.y = door.open * by; };
+    swing(this.staff, staffBusy ? 1 : 0, 1.7); swing(this.yours, answered ? 1 : 0, -0.7);
+    const places = Math.min(this.plan.row, waiting + 1), want = 1.75 + (places - 1) * this.plan.step;
+    this.run += (want - this.run) * (calm || !this.run ? 1 : Math.min(1, dt * 2.5));
+    this.runner.scale.x = this.run; this.runEnd.position.set(this.runner.position.x + this.run - 0.05, 0, LANE);
+    if (camera) { this.backWall.visible = camera.position.z > this.back - 0.2; this.leftWall.visible = camera.position.x > this.plan.x0 - 0.2; }
+    const now = new Date();
+    this.hands[0].rotation.z = -(now.getHours() % 12 + now.getMinutes() / 60) * Math.PI / 6; this.hands[1].rotation.z = -now.getMinutes() * Math.PI / 30;
+  }
+}

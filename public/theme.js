@@ -1,0 +1,39 @@
+// Colours. The five state colours are the ones the engine uses too. Nothing else in the
+// room that glows may use them, so a glowing colour always means a state.
+export const STATUS = { working: '#C5F862', waiting: '#FFE047', idle: '#98A4B9', done: '#46D9AC', failed: '#FF5975' };
+
+// the same marks as the engine: diamond, two bars, ring, check, cross
+const mark = { working: '<path d="M8 1.5 14.5 8 8 14.5 1.5 8Z"/>', waiting: '<path d="M3.5 2h3.2v12H3.5zM9.3 2h3.2v12H9.3z"/>',
+  idle: '<path fill-rule="evenodd" d="M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2m0 2.4a3.6 3.6 0 1 1 0 7.2 3.6 3.6 0 0 1 0-7.2"/>',
+  done: '<path d="m2 8.6 2-2 2.7 2.7L12.300 3.700l2 2L6.700 13.300Z"/>', failed: '<path d="m2 4 2-2 4 4 4-4 2 2-4 4 4 4-2 2-4-4-4 4-2-2 4-4Z"/>' };
+export const glyph = status => `<svg viewBox="0 0 16 16" fill="${STATUS[status]}">${mark[status]}</svg>`;
+
+// Which tool a session runs in. Two shapes and two tones, cream and ink, as nothing that means a state, a cat or a
+// team may lend its colour: Claude is round and light, Codex square and dark. No value the office knows, no mark.
+export const APPS = { claude: 'Claude', codex: 'Codex' };
+export const appTag = app => (Object.hasOwn(APPS, app ?? '') ? `<i class="app ${app}">${APPS[app]}</i>` : '');
+
+// the house: plaster, oak, walnut and petrol paint
+export const PAINT = { wall: '#E9DFCA', dado: '#8CA097', petrol: '#244744', petrolDeep: '#1B3836', oak: '#B98A62', oakDeep: '#94683F', walnut: '#684333', walnutDeep: '#523426',
+  runner: '#456359', runnerEdge: '#304B43', ink: '#203332', paper: '#FFF5DE' };
+// one colour for each team: its rug, and a stronger one of the same family for its neckwear and the lead's chair
+export const TEAMS = [
+  { rug: '#73869A', edge: '#607285', cloth: '#2F5E86' },   // denim
+  { rug: '#A77C69', edge: '#916753', cloth: '#8E4630' },   // clay
+  { rug: '#89947C', edge: '#747F68', cloth: '#2F6B4C' },   // sage
+  { rug: '#A89880', edge: '#92826A', cloth: '#6A4C6E' },   // mushroom
+];
+export const LINE = '#E8DDC7';
+
+// the lead is always the ginger one; the others get the first coat their team is not using yet
+export const GINGER = { fur: '#F7A340', dark: '#D9761C', pale: '#FFE6C4', paw: '#FFE6C4', eye: '#1C1512', stripes: true };
+export const COATS = [
+  { fur: '#8D97A8', dark: '#69738A', pale: '#E9EDF3', paw: '#E9EDF3', eye: '#1B1C22', stripes: true },    // grey tabby
+  { fur: '#35343F', dark: '#25242D', pale: '#F4F1EC', paw: '#F4F1EC', eye: '#F0D27A', stripes: false },   // tuxedo
+  { fur: '#F6F0E6', dark: '#D9CDBB', pale: '#FFFFFF', paw: '#FFFFFF', eye: '#26303F', stripes: false },   // white
+  { fur: '#9A6B47', dark: '#6E472C', pale: '#EBD3B4', paw: '#EBD3B4', eye: '#1C1512', stripes: true },    // brown tabby
+  { fur: '#EAD9BF', dark: '#6A4B3C', pale: '#F8EEDD', paw: '#6A4B3C', eye: '#2B4F7A', stripes: false, points: true },  // siamese
+  { fur: '#5D7088', dark: '#475A72', pale: '#7F93AB', paw: '#5D7088', eye: '#F2C25B', stripes: false },   // blue
+  { fur: '#FBF3E6', dark: '#D98236', pale: '#FFFFFF', paw: '#FFFFFF', eye: '#1C1512', stripes: false, patches: '#3A3540' },  // calico
+  { fur: '#C9B8A6', dark: '#A38E79', pale: '#F3E9DC', paw: '#F3E9DC', eye: '#1C1512', stripes: true },    // sand
+];
