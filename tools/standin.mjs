@@ -42,6 +42,7 @@ export async function standin(port, { nodes = () => [], version = '0.3.0', claud
     }
     json(404, {});
   });
+  setInterval(() => { for (const r of streams) r.write('event: ping\ndata: {}\n\n'); }, 15000).unref();      // the sign of life of the real one; without it the office takes the engine for lost after 32 seconds
   const listen = () => new Promise((yes, no) => { server.once('error', no); server.listen(port, '127.0.0.1', yes); });
   await listen();
   const push = () => { for (const r of streams) r.write(`event: state\ndata: ${JSON.stringify(state())}\n\n`); };      // something changed
