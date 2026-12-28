@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readSettings, DEFAULTS, SIGN_MAX } from '../lib/settings.mjs';
+import { tryout } from './check-try.mjs';
 import { standin } from './standin.mjs';
 import { seal, wanted } from './engine-seal.mjs';
 import { contents, inGit, pack, FOLDER, HOST, TAR } from './package.mjs';
@@ -262,7 +263,7 @@ async function packed(tmp, safe) {
 
 export async function connectChecks() {
   const before = prints(), beside = neighbours(), tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'office-check-')));
-  try { settings(tmp); await press(); await packed(tmp, await engine(tmp)); } finally {
+  try { settings(tmp); await press(); await packed(tmp, await engine(tmp)); await tryout(ok, tmp); } finally {
     for (let i = 0; i < 10; i++) { try { fs.rmSync(tmp, { recursive: true, force: true }); break; } catch { await sleep(200); } }
   }
   if (own.every(f => !fs.existsSync(f)) && prints() === before) return console.log('skip  no Claude Code or Codex settings file on this computer, so there was none to compare; none has appeared');

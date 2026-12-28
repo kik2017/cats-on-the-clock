@@ -7,7 +7,7 @@ const FILE = { claude: 'Claude Code’s settings file', codex: 'Codex’s hooks 
 const base = file => String(file).split(/[\\/]/).at(-1);
 
 export class Connect {
-  // app: { mode(), lost(), lostAt(), live(), sample(), tour(), changed() }
+  // app: { trial, mode(), lost(), lostAt(), live(), sample(), tour(), changed() }
   constructor(app) {
     this.app = app; this.el = document.getElementById('sheet'); this.info = null; this.first = false; this.step = {}; this.saw = {}; this.why = null;
     this.el.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && !b.disabled) this.act(b.dataset.do, b.dataset.tool, b.dataset.action); });
@@ -16,6 +16,7 @@ export class Connect {
   get open() { return !this.el.hidden; }
 
   async load() {
+    if (this.app.trial) return this.draw();      // there is nothing to ask
     let info;
     try {
       const r = await fetch('/connect', { cache: 'no-store' });
@@ -130,6 +131,10 @@ export class Connect {
 
   draw() {
     if (!this.open) return;
+    if (this.app.trial) {
+      this.el.innerHTML = '<button class="shut" data-do="close" aria-label="Close">×</button><h2>This is a try-out</h2><p class="lead">It shows the sample run and nothing of yours, and it cannot be connected. The office for your own sessions is a download. You find it at <code>github.com/kik2017/cats-on-the-clock</code>, under Releases.</p><p class="ends"><button data-do="tour">Take the tour</button><button data-do="close">Look around the sample</button></p>';
+      return;
+    }
     const { info, app } = this, [engine, about] = this.engine(), lost = app.lost(), any = info?.tools && !this.nothing, sample = app.mode() === 'sample';
     const row = (key, mark, name, stamp, say, more) => `<section class="row" aria-label="${name}"><h3>${mark}${name}</h3>${stamp}${say ? `<p>${say}</p>` : ''}${more}</section>`;
     const plate = t => `<i class="plate ${t}"></i>`;

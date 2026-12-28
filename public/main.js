@@ -15,6 +15,7 @@ import { memory, clock, since, frame } from './marks.js';
 import { scrap } from './shapes.js';
 
 const $ = id => document.getElementById(id);
+const trial = document.documentElement.hasAttribute('data-trial');
 const params = new URLSearchParams(location.search);
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches && !params.has('motion');
 
@@ -261,7 +262,7 @@ const card = new Card({ office, labels, camera, redraw, state: () => state, now,
 const staff = new Staff({ arranged: () => latest, labels, now, lost, lostAt: () => (state ? since(state.now, Date.now()) : ''), chosen: () => card.id, inRoom: n => n.inRoom && office.cats.has(n.id),
   go(id) { if (!office.cats.has(id)) return; if (narrow()) staff.close(); look('cat', id); card.open(id); },      // a narrow window has room for one of the two
   changed() { $('btnStaff').setAttribute('aria-pressed', staff.open); margins(); if (!moved) look(view.kind, view.id); dirty = true; } });
-const sheet = new Connect({ mode: () => mode, lost, lostAt: () => (state ? since(state.now, Date.now()) : ''),
+const sheet = new Connect({ trial, mode: () => mode, lost, lostAt: () => (state ? since(state.now, Date.now()) : ''),
   live: () => go('live'), sample: () => go('sample'), tour: () => tour.start(),
   changed: () => { $('btnConnect').setAttribute('aria-pressed', sheet.open); margins(); words(); if (!moved) look(view.kind, view.id); } });
 const share = new Share({ mode: () => mode, lost, ready: () => !!latest, picture, sampleFigures: () => sampleFigures(run.t, run.extra),
@@ -341,6 +342,7 @@ $('btnWindow').onclick = async () => {
   b.title = how === 'blocked' ? 'The browser did not let the window open. Allow pop-ups for this page and try again' : canFloat() ? 'Your door in a small window that stays on top of the others' : 'Your door in a small window. This browser cannot keep it on top of the others';
   if (how === 'blocked') { b.textContent = 'Door window: blocked'; setTimeout(() => { b.textContent = 'Door window'; }, 6000); }
 };
+if (!canFloat() && matchMedia('(pointer: coarse)').matches) $('btnWindow').hidden = true;      // a phone has no small windows
 if (!canFloat()) $('btnWindow').title = 'Your door in a small window. This browser cannot keep it on top of the others';
 
 // ---- time -------------------------------------------------------------------------------------------------
@@ -385,6 +387,8 @@ function tick(at) {
   draw();
 }
 
+// A try-out (bin/try.mjs) has the sample run only.
+if (trial) { params.set('sample', ''); $('btnSample').hidden = true; }
 // The first time: the welcome, over the sample run, so that the room is never empty. Not when a mode was asked for.
 const first = params.has('first') || (!params.has('sample') && !memory.get('welcomed'));
 start(params.has('sample') || first ? 'sample' : 'live', first ? 24 : 0);

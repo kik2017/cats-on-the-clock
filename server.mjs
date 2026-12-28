@@ -14,8 +14,9 @@ import { looks } from './lib/look.mjs';
 const HOST = '127.0.0.1';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const settings = readSettings(path.join(here, 'settings.json'));
-const PORT = settings.port, DASHBOARD = settings.engine, HOME = `http://${HOST}:${PORT}`;
+const PORT = settings.port, DASHBOARD = settings.engine, HOME = `http://${HOST}:${PORT}`, START = HOME + (process.env.OFFICE_TRIAL === '1' ? '/?sample' : '');
 const OPEN = process.argv.includes('--open') && process.env.OFFICE_OPEN !== '0';       // open the page in the browser, as the launchers ask
+const TRIAL = process.env.OFFICE_TRIAL === '1';      // bin/try.mjs: the sample run and nothing else. No engine is asked, and nothing can be connected
 const MIN_GAP = 500;       // ms between two states sent to a page
 const SILENCE = 32000;     // the engine pings every 15 s; two of them missed means it is lost
 const LINGER = 5000;       // keep the engine connection this long after the last page has gone
@@ -100,7 +101,7 @@ function heard() {
 
 function connect() {
   clearTimeout(retry); retry = null;
-  if (up || !pages.size || !ready) return;
+  if (up || !pages.size || !ready || TRIAL) return;
   const req = up = http.get(DASHBOARD + '/api/stream', { headers: { accept: 'text/event-stream' } });
   let over = false;
   const end = () => {
@@ -184,6 +185,7 @@ const shortBody = req => new Promise(yes => {
 
 let pressing = false;      // one at a time
 async function connectRoute(req, res, url) {
+  if (TRIAL) { req.resume(); return req.method === 'GET' && url === '/connect' ? answer(res, 200, { office: true, trial: true, pages: pages.size }) : answer(res, 403, { ok: false, error: 'refused' }); }
   if (req.method === 'POST') {
     if (url !== '/connect') return answer(res, 405, { ok: false });
     if (!mayPress(req)) { req.resume(); return answer(res, 403, { ok: false, error: 'refused' }); }
@@ -248,12 +250,14 @@ const server = http.createServer((req, res) => {
   if (req.method !== 'GET') return no(405);
   if (url === '/live') return pages.size >= MAX_PAGES ? no(503) : live(req, res);
   if (url === '/sign') return answer(res, 200, { sign: settings.sign });
+  if (TRIAL && ['/line', '/figures'].includes(url)) return no(404);
   if (url === '/line') return ['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site']) ? void line(res).catch(() => res.end()) : no(403);      // none: typed into the address bar
   if (url === '/figures') return void figures(res).catch(() => answer(res, 200, {}));
   const file = files.get(url);
   if (!file) return no(404);
   fs.readFile(file, (err, body) => {
     if (err) return no(404);
+    if (TRIAL && url === '/') body = String(body).replace('<html lang="en">', '<html lang="en" data-trial>');
     res.writeHead(200, {
       'content-type': TYPES[path.extname(file)] + '; charset=utf-8',
       'cache-control': url.startsWith('/vendor/') ? 'max-age=86400' : 'no-store',
@@ -267,6 +271,7 @@ server.maxConnections = MAX_CONNECTIONS;
 
 // ---- start and stop ---------------------------------------------------------------------------------------
 function openPage() {
+  const HOME = START;
   const [program, args] = process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', HOME]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [HOME]];
   const p = spawn(program, args, { stdio: 'ignore', detached: true });
   p.on('error', () => console.log(`Open ${HOME} in your browser.`)); p.unref();
@@ -291,6 +296,7 @@ process.on('exit', () => engine.stop());
 
 for (const note of settings.notes) console.log(note);
 server.listen(PORT, HOST, async () => {
+  if (TRIAL) { console.log(`cats on the clock, the sample run: ${START}\nNothing here is real, and nothing of yours is read. Ctrl+C ends it.`); if (OPEN) openPage(); return; }
   await engine.start().catch(e => console.error(e.message));       // only once the port is ours
   ready = true; connect();
   console.log(`cats on the clock: ${HOME}   (sample run: ${HOME}/?sample)   pid ${process.pid}`);

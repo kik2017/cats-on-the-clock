@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 (2026-12-29)
+
+- `Door window` puts your door in a small window that stays on top of your other programs: the cat that has waited longest, how many wait, and its clock. A click on it brings the office forward. In a browser that cannot keep a window on top, it is an ordinary small window and says so.
+- `Picture` makes an image of your office to share, wide or tall, with today's figures: sessions, how often a cat queued, the longest wait, and how long somebody was waiting. It is saved on your computer and sent nowhere. Names are left out unless you tick the box.
+- One line for your terminal, such as `2 working · 1 at door 4m`. The README shows how to add it to a status line.
+- The same project always has the same rug and the same colour at the neck, so you know your cats again the next day.
+- A second set of sounds, `Cat`, beside the notes: a meow, a trill, a purr and a small falling mew. The choice is in the Key. Sound is still off until you switch it on.
+- For the source: `node bin/try.mjs` starts the sample run only. It asks no engine and cannot connect to anything.
+
 ## 1.0.0 (2026-12-28)
 
 The first release.

@@ -9,6 +9,12 @@ What the [README](../README.md) leaves out: every mark in the room, the tall vie
 - **Names** switches the name plates off, for privacy on screen. State marks, clocks, tool names, and the Claude and Codex
   marks stay.
 - **Key** explains the state marks, the two tool marks, the paper and the sounds.
+- **Door window** shows your door alone: the cat at the front of the queue, how many wait, and the first one's clock. In Chrome and
+  Edge it stays on top of other programs. In other browsers it is an ordinary small window, and says that it cannot stay on top. Nobody
+  waiting is a quiet door. It has the same `SAMPLE`, `LIVE` or `DISCONNECTED` label, and no name when **Names** is off. A click brings
+  the office forward; nothing can be answered in it. It closes with the office's page, and it makes no sound of its own.
+- **Picture** opens a paper with a preview, in two formats: 1600 by 900 and 1080 by 1920. **Save picture** gives the file to your
+  browser's downloads. The box for names is empty each time it opens. The lettering on your wall is on the picture too.
 - **The paper on a desk is data:** the tokens that session has used, also those read from a cache. One bundle is up to 100
   thousand, two up to 1 million, three up to 10 million, four up to 100 million, five more than that. No paper means no figure yet. The cat's card
   has it in words. No other paper lies in the room.
@@ -20,10 +26,11 @@ What the [README](../README.md) leaves out: every mark in the room, the tall vie
   those the room has no place for, marked `not in the room`. **Waiting for you** shows only those at your door, longest wait
   first. A press on a row goes to that cat and opens its card. Arrow keys go from row to row.
 - **Sound** is off until you switch it on. Then a knock says that a cat starts waiting for you, also when the tab is in the
-  background. Two notes up: one is answered, or done. Two notes down: one failed. Nothing else makes a sound, and several at
+  background. Two notes up: one is answered, or done. Two notes down: one failed. The Key has a second set, **Cat**: a meow, a
+  short rising trill for answered, a purr for done, a small falling mew for failed. Nothing else makes a sound, and several at
   once make one. The sample run sounds too. After a reload the browser stays silent until your first click on the page, and
   the switch says so.
-- **Tour** shows the room in eight steps, on the sample run. **Connect** shows what is connected.
+- **Tour** shows the room in nine steps, on the sample run. **Connect** shows what is connected.
 
 ### The tall view
 
@@ -40,6 +47,28 @@ and the queue in the lower third, one team behind the other above it. `?tall` sh
 **For filming:** `?wide` keeps the wide room in a tall window. `/?sample&motion` is the sample run, with movement even where the system
 asks for less. In the browser's console `__office` has `seek`, `run`, `hold`, `view`, `stats`, `camera` and `controls`. A camera
 plan made for one of the two rooms does not fit the other.
+
+### The figures on a picture
+
+| Figure | What it counts | Period |
+|---|---|---|
+| Sessions | Sessions you started that were heard from, themselves or through a helper | The last 12 hours, as the engine keeps them no longer |
+| Times a cat queued | Every wait that began or went on today, also of helpers | Today, from midnight |
+| The longest wait | One wait, as far as it lies in today | Today |
+| Somebody was waiting | The time in which at least one cat waited. Waits at the same time are in it once | Today |
+
+- The picture says since when it was recording. The engine measures only while it runs, so with gaps the figures can be too low.
+  How long the gaps were is on the picture as well.
+- **Waits of Codex are not in the figures,** as the engine does not measure them. The picture says so when Codex is connected.
+- A figure that the engine does not give is left off, never guessed.
+- A picture of the sample run says `SAMPLE` on the room and right across the figures.
+
+### The line for a terminal
+
+The office gives it at `/line`, and `line.mjs` prints it. It counts as the header does. The time is the longest wait: `47s`, `4m`,
+`1h02m` or `2d`; `since 20:41` if the engine was away during it. With nobody working or waiting it is `all quiet`. The script waits
+less than half a second, prints nothing when anything is wrong, and passes on nothing that does not look like such a line. The office has
+to run, but its page does not have to be open.
 
 ### Settings
 
@@ -93,7 +122,7 @@ marks as coming from another site gets no answer beyond the page's files, also w
 | Smaller desks, cats with other coats | Its helpers. A coat only tells cats apart |
 | Plate on the front of a desk, and the word `Claude` or `Codex` on the card or ticket | Which tool that session runs in, from the engine's `app`. Claude is round and light, Codex square and dark. No plate and no word: the engine does not say, or names a tool the office does not know |
 | Pale lines on the rug | Who reports to whom. A helper's own helper has a line to that helper's desk, not to the lead |
-| Kerchief, tie, chair and rug colour | The team, so a cat at your door can be matched to its rug |
+| Kerchief, tie, chair and rug colour, and the rug's trim | The project: the same one looks the same every day. So a cat at your door can be matched to its rug |
 | Typing, a small green light on the laptop's lid | Working |
 | The word over a cat, or under a name | The tool running now: its name, never what it was given |
 | A cat at your door with a yellow ticket | It waits for you. Longest wait at the door. The clock counts from the engine's `waitingSince` |
@@ -132,6 +161,8 @@ cat tapping at the door are resting movements. How fast a cat types says nothing
 | A failed or idle desk is cleared after | 10 minutes without a sign of life |
 | Sessions passed on to the page | 2000, those that wait or work first |
 | Live pages at once | 50 in all, but only five or six in one browser: each holds a connection, and browsers make six to one address |
+| Looks of a project | 36: twelve pairs of colours, each with three rugs. Two projects can share one |
+| Door window | At most twelve pictures a second, none while nobody waits |
 | Sample run | 92 seconds, 17 cats, 4 teams, up to 3 at the door. Two Codex helpers under Claude leads, and one team all in Codex. Its desks are cleared sooner: done after 15 s, failed after 26 s |
 
 These are at the top of `public/model.js`, `public/sample.js` and `server.mjs`.
@@ -152,6 +183,10 @@ These are at the top of `public/model.js`, `public/sample.js` and `server.mjs`.
   would cover it, and the lid already carries the state. The circle and the square are the same pair the engine uses.
   Far away a helper has only the plate; the word joins it when you go closer. Leads and cats at your door always have both.
 - **A waiting cat says `Waiting for you`** everywhere in the office.
+- **A project is the folder a session began in,** by its name: capital letters do not count, nor where it lies. A worktree that Claude Code makes
+  in `.claude/worktrees` counts as its project. If the office is started while a session is at work in a folder further down, it takes that one's name. A session
+  whose folder is not known has a plain grey rug.
+- **The door window is one door and one cat,** not a second room, so the office stays as quick as it was.
 - **The staff list has one row for each session, never two.** So those who wait stay in their team, in yellow, and their own list
   is one press away. Teams with someone waiting come first. The order changes only when a state does, not at every sign of life.
 - **The list lies on the right,** as your door is on the left, and the room makes place for it. In a narrow window it lies at the
@@ -180,8 +215,10 @@ five seconds after the last one closes. `lib/engine.mjs` reads `GET /api/setup` 
 open, and `GET /api/setup/preview` when you press Connect or Disconnect. The only things it can ever send are the two requests
 behind the second press: `POST /api/setup/hooks` with `install` or `remove`, and for Codex `POST /api/setup/config` with
 `codex` on or off. Nothing in the page leads to a page of the engine.
+For a picture it reads `GET /api/state` and `GET /api/stats` once, when the paper opens; for the terminal line `GET /api/state`, at most once a
+second, if no live page is open.
 
-The page gets a fixed list of fields: name, state, kind, Claude or Codex, tool name, times, the token total as one number, and scrambled ids. The card and the
+The page gets a fixed list of fields: name, state, kind, Claude or Codex, tool name, times, the token total as one number, scrambled ids, and a number from 0 to 35 for the look, made from the name of the project's folder. The card and the
 staff list show nothing else. Tool details, folders, reasons, models, what the token total is made of and real ids do not reach it. The one exception is the
 preview you ask for with Connect or Disconnect, which shows the settings file's path and what will be added or taken out.
 
@@ -198,11 +235,16 @@ states, and yellow is largest, so that the queue is seen first. All colours are 
 | `settings.json` | Your settings, if you make one. Not part of the repository or a download |
 | `data/` | The log of its own engine, made at the first start. Not part of the repository or a download either |
 | `server.mjs` | The server. No packages, 127.0.0.1 only |
+| `line.mjs` | Prints the line for a terminal |
+| `bin/try.mjs` | The sample run only, with no engine and nothing to connect |
 | `lib/settings.mjs`, `lib/engine.mjs` | The settings, and everything that has to do with the engine |
+| `lib/facts.mjs`, `lib/look.mjs` | The figures for a picture and the terminal line; which look a project has |
 | `public/card.js`, `connect.js`, `tour.js`, `marks.js` | A cat's card, the staff list and the keyboard, the Connect panel and welcome, the tour, small shared things |
 | `public/model.js` | Which teams, desks and queue places are shown, and the rows of the staff list |
 | `public/sample.js` | The made-up run |
-| `public/sound.js` | What is worth a sound, and the three sounds, made in code |
+| `public/door.js`, `door.css` | The door window |
+| `public/share.js` | The picture to share |
+| `public/sound.js` | What is worth a sound, and the two sets of sounds, made in code |
 | `public/office.js`, `nav.js` | Who sits where, who walks where, and the ways round furniture and other cats |
 | `public/cat.js`, `desk.js`, `room.js`, `shapes.js`, `theme.js` | What things look like |
 | `public/labels.js`, `main.js`, `index.html`, `style.css` | Words over the picture, camera, page |
@@ -217,7 +259,8 @@ In the repository only, not in the downloads:
 |---|---|
 | `tools/check-walks.mjs`, `headless.mjs` | Runs the room without a browser and measures every cat at every step, in the sample run and with a full house |
 | `tools/check.mjs`, `check-connect.mjs` | Checks of the rules, the staff list, that the page leads nowhere else, the sample, the server, the settings, the guard, the engine, the archives and the launcher of this system. They use ports 58475 to 58477 and 58492, and temporary folders, and compare your real settings files before and after |
-| `tools/check-page.mjs` | Measures the tall view in a browser: no word where a clip is covered, the source label always in the frame, no ticket on YOU, no card on its cat. And that sounds are made only when switched on, and in a hidden tab too, that the wait clock is right after a reload, that the Key fits every window, and where the keyboard is. Part of the checks; left out where there is no Chrome or Edge |
+| `tools/check-page.mjs` | Measures the tall view in a browser: no word where a clip is covered, the source label always in the frame, no ticket on YOU, no card on its cat. And that sounds are made only when switched on, and in a hidden tab too, that the wait clock is right after a reload, that the Key fits every window, and where the keyboard is. And the door window, and the picture in both formats. Part of the checks; left out where there is no Chrome or Edge |
+| `tools/check-try.mjs` | Packs `bin/try.mjs` as npm would and runs it, without a network. Left out where there is no npm |
 | `tools/standin.mjs` | A made-up engine for the checks and the pictures |
 | `shots/` | Pictures of the sample run. The two in the README are in the downloads too |
 | `tools/shots.mjs` | Takes the pictures in `shots/`, in sample mode, with an office and a made-up engine of its own, and measures that a long tool name stays inside its card. Needs Chrome or Edge |
@@ -244,7 +287,12 @@ In the repository only, not in the downloads:
   (the page, and Connect and Disconnect against test files), not on a Linux desktop. The Windows x64 download was unpacked and
   started by its launcher, on the Node.js inside it, but by a script and not by a real double click.
 - What Claude Code and Codex show when an entry points to a folder that is gone, or while the office is closed.
-- The workflows in `.github/`. They have not run on GitHub yet.
+- What is new in 1.1 with real sessions: the figures on a picture against a real day, the looks of real projects, the terminal line inside
+  Claude Code's status line or tmux. All of it was tried with made-up sessions, the figures also with the real engine and made-up signals.
+- The door window on a real desktop. It opened in headless Chrome, where nobody can see whether it stays on top. In Edge, Firefox and Safari it was not
+  tried; the ordinary window was tried in Chrome with the other kind taken away.
+- How the sounds sound. Their length, loudness and pitch were measured, but nobody has listened to the cat yet.
+- The checks for 1.1 on Linux and macOS. Those for 1.0.0 passed on GitHub on all three systems.
 - A screen reader. Names, roles and keyboard were checked by script only.
 - Any browser other than headless Chrome, a phone, a touch screen, a slower computer, and a run of many hours.
 - That drawing stops in a hidden tab. It relies on the browser pausing animation frames there.

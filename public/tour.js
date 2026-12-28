@@ -1,4 +1,4 @@
-// The tour: eight short steps through the sample run, held at the second that shows every state. The paper with the
+// The tour: nine short steps through the sample run, held at the second that shows every state. The paper with the
 // words stays in one place, so Next never moves; rings in the room show what is meant.
 import { appTag } from './theme.js';
 import { frame, giveBack } from './marks.js';
@@ -11,7 +11,7 @@ const there = el => (el.getClientRects().length ? el : document.getElementById('
 
 export const STEPS = [
   { look: ['team', 'Bakery website'], at: [desk('Bakery website')], title: 'One rug is one session',
-    says: 'In cats on the clock every session has a team. Say you asked Claude Code for a bakery website. That session is the ginger cat at the big desk: the lead.' },
+    says: 'In cats on the clock every session has a team. Say you asked Claude Code for a bakery website. That session is the ginger cat at the big desk: the lead. The same project always has the same rug.' },
   { look: ['team', 'Bakery website'], at: [app => ({ desks: [by(app, 'Checkout form'), by(app, 'Card test')] })], title: 'Helpers sit in front',
     says: 'A session can start helpers of its own. The pale lines show who reports to whom: here “Card test” reports to “Checkout form”, and that one to the lead.' },
   { look: ['team', 'Bakery website'], at: [desk('Checkout form'), desk('Price list')], title: 'Claude or Codex',
@@ -24,6 +24,8 @@ export const STEPS = [
     says: 'Smoke and a red cross: that one failed. A cat asleep on its laptop is done. Its desk is cleared after a while.' },
   { look: ['door'], at: [cat('Packing list'), () => ({ el: 'btnStaff' })], title: 'Click a cat, or open the staff list',
     says: 'A cat’s card says what it is doing and where to answer it. Try “Packing list”. Staff, at the top, lists everyone, also those the room has no desk for.' },
+  { look: ['door'], at: [() => ({ el: 'btnWindow' }), () => ({ el: 'btnShare' })], title: 'Keep your door in sight',
+    says: 'Door window shows this door in a small window beside your work, on top of other programs where the browser can. Picture saves an image of your office to share.' },
   { look: ['home'], at: [() => ({ el: 'source' }), () => ({ el: 'key' })], title: 'Your own sessions, or the sample?',
     says: 'SAMPLE means made up, like all of this. LIVE means your own sessions, right now. The Key explains every mark.', last: true },
 ];

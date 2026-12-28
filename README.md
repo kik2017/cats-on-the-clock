@@ -159,14 +159,46 @@ If the old entry was the only one there, `"SessionStart": []` is left, which is 
 - **A rug is one session** and everything it started. The ginger cat at the large desk is the lead, the others are its helpers.
 - **A new session has a number for a name,** such as `session 1a2b3c4d`, until its first prompt.
 - **Your door** is where cats wait for your answer, longest wait first. The answer itself you give in Claude Code or Codex.
+- **The same project always has the same rug** and the same colour at the neck, also tomorrow. Two projects can share a look.
 - **A round plate** on a desk means Claude, **a square one** Codex.
 - **The paper on a desk** grows with the tokens that session has used.
 - **Red and smoking** has failed. **Asleep on the laptop** is done.
 - **Click a cat** for its card. **Staff**, or the S key, lists everyone. **Key** explains every mark.
-- **Sound** is off until you switch it on.
+- **Door window** puts your door in a small window on top of your other programs: the first cat, how many wait, and the clock.
+  A click on it brings the office forward. The browser has to stay open.
+- **Picture** saves an image of your office with today's figures, wide or tall. It is made on your computer and sent nowhere.
+  Names are left out unless you tick the box.
+- **Sound** is off until you switch it on. The **Key** has two sets, notes and a cat.
 - `SAMPLE`, `LIVE` or `DISCONNECTED` at the top left always says what you are looking at.
 
 [docs/details.md](docs/details.md) has the rest: every mark, the tall view, the settings, and how it works.
+
+## One line in your terminal
+
+`line.mjs` prints how the office stands, such as `2 working · 1 at door 4m`: how many work, how many wait at your door, and the
+longest wait. No names. If the office is not running, it prints nothing.
+
+It uses the Node.js that came with the office. On Windows, with your own folder in it:
+
+```sh
+C:/cats-on-the-clock/runtime/node.exe C:/cats-on-the-clock/line.mjs
+```
+
+On a Mac or Linux it is `~/cats-on-the-clock/runtime/node ~/cats-on-the-clock/line.mjs`. From the source it is `node line.mjs`.
+
+**In Claude Code's status line:** put this into its `settings.json` yourself. The office never changes that setting.
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "C:/cats-on-the-clock/runtime/node.exe C:/cats-on-the-clock/line.mjs",
+  "refreshInterval": 10
+}
+```
+
+`refreshInterval` asks again every ten seconds, also while Claude Code is quiet. If a path has a space in it, put `\"` before and after it. If you have a status line already, keep it and call
+`line.mjs` at the end of your own script: the line then stands under yours. In tmux it is `set -g status-right '#(…)'` with the same
+command between the brackets.
 
 ## What has been tried, and what has not
 
@@ -177,6 +209,8 @@ If the old entry was the only one there, `"SessionStart": []` is left, which is 
 - **Not yet tried:** the downloads for Mac, Windows on ARM and Linux on ARM, which were built but never run; Connect and Disconnect against a real Claude Code or Codex
   (only against copies of their settings); a real session that waits, fails or is answered while you watch (only made-up ones); a phone, a touch screen,
   a screen reader; and any browser other than Chrome.
+- **New in 1.1, tried by script only,** with made-up sessions, in a Chrome without a window: the door window, the picture, the line
+  for a terminal and the looks. The line was not yet tried inside a real Claude Code or tmux, and nobody has listened to the cat sounds yet.
 - **It cannot see** cloud sessions, or what Claude Code did while the office was closed.
 
 ## Run it from the source
@@ -193,6 +227,7 @@ node server.mjs --open
 | Command | What it does |
 |---|---|
 | `npm run check` | Runs all checks, in a few minutes. They never touch your own settings files. Without Chrome or Edge, or on another system than Windows, some are left out, and each says so |
+| `node bin/try.mjs` | Starts the sample run only. It asks no engine, connects to nothing and writes nothing |
 | `npm run shots` | Takes the pictures in `shots/` again, from the sample run. Needs Chrome or Edge |
 | `node tools/package.mjs` | Builds the six downloads into `dist/`. It fetches Node.js from nodejs.org and compares it with the checksums kept in that file |
 
