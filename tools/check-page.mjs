@@ -95,8 +95,9 @@ export async function tall(ok) {
     }
     // the Key: inside the window at any size, also at 200 % zoom, and readable to its last line
     for (const [w, h] of [[400, 700], [620, 700], [640, 360], [700, 700], [771, 700], [853, 480], [960, 540], [1024, 768], [1200, 600], [1279, 720], [1280, 720], [1366, 600], [1600, 900]]) {
-      await b.size(w, h); await b.go(PAGE + '?sample&motion&wide'); await b.run(`document.getElementById('key').open = true`); await frames(b);
-      assert.deepEqual(await b.run(`(() => { const m = document.getElementById('marks'), r = m.getBoundingClientRect(), head = document.querySelector('header').getBoundingClientRect(); m.scrollTop = 1e6; return [r.left >= 0 && r.right <= innerWidth + 0.5, r.top >= head.bottom - 1, document.getElementById('credit').getBoundingClientRect().bottom <= Math.min(innerHeight, r.bottom) + 0.5, r.height > 90]; })()`), [true, true, true, true], `the Key at ${w} by ${h}`);
+      // at once when it opens, and still when the header has become another line higher
+      await b.size(w, h); await b.go(PAGE + '?sample&motion&wide'); for (const higher of [0, 30]) assert.deepEqual(await b.run(`(() => { document.querySelector('header').style.paddingBottom = '${higher || ''}' && '${higher}px'; document.getElementById('key').open = true; const m = document.getElementById('marks'), r = m.getBoundingClientRect(), head = document.querySelector('header').getBoundingClientRect(); m.scrollTop = 1e6; return [r.left >= 0 && r.right <= innerWidth + 0.5, r.top >= head.bottom - 1, document.getElementById('credit').getBoundingClientRect().bottom <= Math.min(innerHeight, r.bottom) + 0.5, r.height > (${higher} ? 60 : 90)]; })()`), [true, true, true, true], `the Key at ${w} by ${h}, the header ${higher} higher`);
+      await comes(() => b.run(`parseFloat(document.body.style.getPropertyValue('--under')) - Math.round(document.querySelector('header').offsetHeight)`), 0, 'the papers do not follow the header');
     }
     // the tour's paper covers no cat, in none of its steps
     for (const [w, h] of [[1280, 720], [1600, 900]]) { await b.size(w, h); await b.go(PAGE + '?sample&motion'); await press(b, '#btnTour'); for (let i = 1; i <= 6; i++) { await still(b);

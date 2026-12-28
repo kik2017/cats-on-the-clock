@@ -107,7 +107,7 @@ function resize() {
   dirty = true;
   if (held) draw();
 }
-addEventListener('resize', resize); $('key').addEventListener('toggle', () => margins());
+addEventListener('resize', resize); new ResizeObserver(() => margins()).observe(document.querySelector('header'), { box: 'border-box' });      // it grows when its words need another line
 // in the tall picture the room makes way for a sheet, also when the sheet's words grow
 const sheets = new ResizeObserver(() => { if (frame.tall && !moved && aimed && wanted().position.distanceTo(aimed) > 0.3) look(view.kind, view.id); });
 for (const id of ['card', 'sheet', 'staff', 'tour']) sheets.observe($(id));
