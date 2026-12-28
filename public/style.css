@@ -141,9 +141,9 @@ body.tall { width: var(--w); transform: translate(0); } .tall #view { width: var
 .tall :is(#card, #sheet, #staff, #tour) { --sh: calc(var(--h) / var(--u, 1)); --sw: calc(var(--w) / var(--u, 1)); left: 0; right: 0; top: auto; bottom: 0; width: auto; transform: none; border-radius: 0; padding: 16px calc(var(--sw) * .13) calc(var(--sh) * .225) 20px; }
 .tall .paper .shut { right: calc(var(--sw) * .13 - 10px); }
 .tall #card .is { margin-right: calc(var(--sw) * -.13); margin-left: -20px; padding: 7px calc(var(--sw) * .13) 7px 20px; }
-.tall #card { padding-top: 14px; } .tall #sheet { max-height: calc(var(--sh) * .80); } .tall #sheet h2 { margin-right: 0; } .tall #sheet h2::after { margin-right: -40px; } .tall #sheet pre { height: 150px; }
+.tall #card { padding-top: 14px; } .tall #sheet { max-height: calc(var(--sh) * .62); } .tall #sheet h2 { margin-right: 0; } .tall #sheet h2::after { margin-right: -40px; } .tall #sheet pre { height: 150px; }
 .tall #sheet > .ends { position: static; margin: 0; padding: 2px 0 0; }
-.tall #staff { max-height: calc(var(--sh) * .66); padding-left: 0; padding-right: 0; } .tall #staff > :not(ul):not(.shut) { margin-right: calc(var(--sw) * .13); } .tall #staff li button { padding-right: calc(var(--sw) * .13); }
+.tall #staff { max-height: calc(var(--sh) * .62); padding-left: 0; padding-right: 0; } .tall #staff > :not(ul):not(.shut) { margin-right: calc(var(--sw) * .13); } .tall #staff li button { padding-right: calc(var(--sw) * .13); }
 .tall #tour { z-index: 6; }
 .tall:has(.paper:not([hidden])) #quiet { display: none; } .tall #quiet, .tall #lost { width: max-content; max-width: 70%; left: 46%; }
 

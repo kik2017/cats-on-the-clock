@@ -94,7 +94,7 @@ export class Labels {
       return { far, x0: x - r, x1: x + r, y0: q - r * 1.35, y1: q + r * 0.8 };
     });
     const hit = (a, b, by) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > by && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > by;
-    for (const e of list) {
+    const place = () => { for (const e of list) {
       const w = e.w * e.scale / 2, h = e.hh * e.scale, step = e.below ? -h * 0.5 : e.side ? h * 0.25 : h * 0.5;
       let r = null, y = e.y;
       for (let i = 0; i <= (e.rank === 0 ? 8 : 2) && !r; i++) {
@@ -116,6 +116,10 @@ export class Labels {
       e.el.style.transform = `translate(${(e.x - e.w / 2).toFixed(1)}px, ${(e.below ? y : y - e.hh).toFixed(1)}px) scale(${e.scale.toFixed(3)})`;
       e.el.style.transformOrigin = e.below ? '50% 0' : '50% 100%';
       e.el.style.zIndex = 1000 - e.rank * 100;
-    }
+    } };
+    const xs = list.map(e => e.x); place();
+    // where they do not fit side by side one hangs a line lower: then all of them go up, so that none ends under a paper
+    const under = Math.max(...row.map(e => e.box.y1)) - this.floor;
+    if (under > 0) { for (const e of row) e.y -= under; list.forEach((e, i) => { e.x = xs[i]; }); kept.length = 0; place(); }
   }
 }

@@ -32,8 +32,8 @@ const fill = new THREE.DirectionalLight('#FFF1DC', 0.55); fill.position.set(12, 
 const office = new Office(calm, frame.tall ? TALL : WIDE); scene.add(office.object);
 const labels = new Labels($('labels'));
 
-const controls = new OrbitControls(camera, renderer.domElement);
-Object.assign(controls, { enableDamping: true, dampingFactor: 0.12, minPolarAngle: 0.25, maxPolarAngle: 1.42, minDistance: 16, maxDistance: 360, zoomSpeed: 0.8 });
+const FAR = 360, controls = new OrbitControls(camera, renderer.domElement);
+Object.assign(controls, { enableDamping: true, dampingFactor: 0.12, minPolarAngle: 0.25, maxPolarAngle: 1.42, minDistance: 16, maxDistance: FAR, zoomSpeed: 0.8 });
 let view = { kind: 'home' }, moved = false, glide = null, touchedAt = 0;
 controls.addEventListener('start', () => { moved = true; glide = null; touchedAt = performance.now(); });
 controls.addEventListener('change', () => { touchedAt = performance.now(); });
@@ -56,10 +56,12 @@ function fit(points, azimuth, elevation, pad, low = false) {   // low: leave spa
   return { position: target.clone().addScaledVector(dir, far), target, far };
 }
 // Tall: everything that says something stays inside the part a clip shows freely. The room is seen as steeply as it can
-// be without getting smaller, and a paper at the bottom takes its place from the picture.
+// be without getting smaller, and a paper at the bottom takes its place from the picture. A long paper scrolls (style.css: 62 %
+// of the height at most), so that there is always a place left for the room.
+const paperTop = () => [...document.querySelectorAll('.paper:not([hidden])')].reduce((y, e) => Math.min(y, e.getBoundingClientRect().top), frame.h);
 function wantedTall() {
-  const { w, h, safe } = frame, head = document.querySelector('header').getBoundingClientRect(), paper = [...document.querySelectorAll('.paper:not([hidden])')].reduce((y, e) => Math.min(y, e.getBoundingClientRect().top), h);
-  const top = head.bottom + 0.012 * h, bottom = Math.max((safe.bottom + 0.025) * h, h - paper + 0.012 * h), pad = { left: safe.left * w, right: safe.right * w, top, bottom: h - bottom - top < 0.2 * h ? safe.bottom * h : bottom };
+  const { w, h, safe } = frame, head = document.querySelector('header').getBoundingClientRect();
+  const top = head.bottom + 0.012 * h, bottom = Math.max((safe.bottom + 0.025) * h, h - paperTop() + 0.012 * h), pad = { left: safe.left * w, right: safe.right * w, top, bottom: Math.min(bottom, h - top - 0.12 * h) };
   if (view.kind === 'cat') { const box = office.bounds('cat', view.id); if (box) return fit(box, 0.12, 0.5, { ...pad, top: pad.top + 0.05 * h }); }
   if (view.kind === 'door') return fit(office.bounds('door'), 0.08, 0.46, pad, 'low');
   if (view.kind === 'team' && office.teams.has(view.id)) return fit(office.bounds('team', view.id), 0.10, 0.60, pad);
@@ -83,6 +85,7 @@ let aimed = null;      // where the camera is, or is on its way to. A sheet that
 function look(kind, id, now) {
   view = { kind, id }; moved = false;
   const to = wanted(); aimed = to.position.clone();
+  controls.maxDistance = Math.max(FAR, to.far, camera.position.distanceTo(controls.target));      // a long paper sends the camera further back than a hand may
   if (now || calm) { camera.position.copy(to.position); controls.target.copy(to.target); controls.update(); glide = null; }
   else glide = { from: { position: camera.position.clone(), target: controls.target.clone() }, to, q: 0 };
   dirty = true;
@@ -307,6 +310,7 @@ function draw() {
   renderer.render(scene, camera);
   if (drawn % 30 === 0 || held) labels.panels = [...document.querySelectorAll('header, #key[open], .paper:not([hidden])')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }));
   labels.close = frame.tall && !moved && (view.kind === 'cat' || view.kind === 'team');
+  labels.floor = frame.tall && !moved && !labels.close ? paperTop() - 4 : Infinity;      // no ticket hangs lower; close to one cat the others' may run out of the picture
   labels.draw(office, camera, frame.w, frame.h, now());
   card.draw(); tour.draw(); staff.draw();
   dirty = false; drawn++;
@@ -344,6 +348,7 @@ window.__office = {
   office, camera, controls, card, sheet, staff, tour,
   hold(on = true) { run.hold = on; },
   view(kind, name) { const id = name && [...office.cats].find(([, a]) => a.node.name === name)?.[0]; look(kind, id, true); office.update(1e-6, camera); draw(); return { ...renderer.info.render }; },
+  get moving() { return !!glide; },
   run() { held = false; last = performance.now(); },
   stats: () => ({ drawn, cats: office.cats.size, desks: office.desks.size, queue: office.queue.length, mode, up, names: labels.names, lost: lost(), t: run.t, label: $('source').textContent.trim() }),
 };

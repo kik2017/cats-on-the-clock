@@ -1,5 +1,6 @@
 // What only a browser can measure, in the sample run: the tall picture made for clips. It needs Chrome or Edge, and
 // starts an office of its own on a port of its own. Run by check.mjs, or alone: node tools/check-page.mjs
+// One part of it: node tools/check-page.mjs tall (or sound, live, hands)
 // On a machine that draws slowly everything here comes later, so nothing is looked at after a fixed time: `until` waits for a
 // thing to be there, `comes` for a reading to be right, `frames` for the page to have drawn. To try that: OFFICE_SOFTWARE=1 OFFICE_SLOW=20
 import assert from 'node:assert/strict';
@@ -42,7 +43,7 @@ const MEASURE = `(() => {
 const SAFE = { top: 0.10, bottom: 0.80, right: 0.87 };      // what TikTok's own buttons leave free
 // a picture is measured when it stands still: a slow or busy computer takes longer over the way there
 const PLACES = `JSON.stringify([__office.camera.position.toArray().map(v => +v.toFixed(2)), ...[...document.querySelectorAll('.label, .paper:not([hidden]), #source')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; })])`;
-async function still(b, most = 60000) { let was = null; for (const end = Date.now() + most; Date.now() < end; await sleep(250)) { await frames(b); const is = await b.run(PLACES); if (is === was) return; was = is; } }
+async function still(b, most = 60000) { let was = null; for (const end = Date.now() + most; Date.now() < end; await sleep(250)) { await frames(b); const is = await b.run(PLACES); if (is === was && !(await b.run('__office.moving'))) return; was = is; } }
 export async function tall(ok) {
   let n = 0;
   const look = async (b, what, { room = false, says = 'SAMPLE' } = {}) => {
@@ -72,6 +73,17 @@ export async function tall(ok) {
       await press(b, '#btnConnect'); await until(b, '__office.sheet.open && __office.sheet.info'); await sleep(1500); await look(b, size + ', Connect'); await press(b, '#sheet .shut');
       await b.run(`document.getElementById('btnMenu').click(); document.getElementById('key').open = true`); await sleep(300); await look(b, size + ', the menu with the Key'); await press(b, '#btnMenu');
       await press(b, '#btnTour'); for (let i = 1; i <= 8; i++) { await sleep(1200); const m = await look(b, `${size}, step ${i} of the tour`); if (i === 5) assert(m.says.filter(s => s[2].includes('ticket')).length === 3); if (i < 8) await press(b, '#tour [data-do=next]'); } await press(b, '#tour .skip');
+    }
+    // a sheet of any height: it leaves the room its place and scrolls, and no ticket hangs under it, also where other letters make
+    // the tickets so wide that they do not fit side by side (Linux without these fonts)
+    for (const [w, h] of [[720, 1280], [390, 844], [360, 640]]) for (const letters of [0, 2]) {
+      await b.size(w, h); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6);
+      await b.run(`(() => { const s = document.createElement('style'), e = document.createElement('div'); s.textContent = '.label.ticket b { letter-spacing: ${letters}px }'; document.head.append(s); e.id = 'grows'; document.getElementById('btnConnect').click(); document.getElementById('sheet').append(e); })()`);
+      for (const more of [0, 160, 900]) {
+        await until(b, '__office.sheet.open && __office.sheet.info'); await b.run(`(() => { const s = document.getElementById('sheet'), e = document.getElementById('grows') ?? Object.assign(document.createElement('div'), { id: 'grows' }); s.append(e); e.style.height = '${more}px'; })()`); await still(b);
+        const [n, high, low, head, top, ends] = await b.run(`(() => { const t = [...document.querySelectorAll('.label.ticket')].map(e => e.getBoundingClientRect()), s = document.getElementById('sheet'), at = s.getBoundingClientRect().top; s.scrollTop = 1e6; const last = document.getElementById('grows').getBoundingClientRect().bottom <= innerHeight; s.scrollTop = 0; return [t.length, Math.min(...t.map(r => r.top)), Math.max(...t.map(r => r.bottom)), document.querySelector('header').getBoundingClientRect().bottom, at, last]; })()`);
+        assert(n === 3 && high > head && low <= top && ends, `${w} by ${h}, a sheet ${more} higher, letters ${letters} apart: ${n} tickets from ${high} to ${low}, between ${head} and ${top}; its end can be read: ${ends}`);
+      }
     }
     // no lead's name is cut short while the floor beside it is bare
     for (const [w, h] of [[360, 740], [390, 844], [720, 1280]]) { await b.size(w, h); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); await until(b, `document.querySelectorAll('.label.card.lead b').length === 4`, 'four names of leads'); await still(b); const cut = await b.run(`[...document.querySelectorAll('.label.card.lead b')].map(e => [e.textContent, e.scrollWidth - e.clientWidth])`); assert(cut.every(c => c[1] <= 1), `a name is cut beside bare floor at ${w}: ${cut}`); }
@@ -202,9 +214,11 @@ export async function hands(ok) {
   } finally { await engine.drop(); }
 }
 
-export async function pageChecks(ok) {
+const PARTS = { sound, live, hands, tall };
+export async function pageChecks(ok, only) {
+  if (only && !Object.hasOwn(PARTS, only)) throw new Error(`there is no part ${only}, only ${Object.keys(PARTS).join(', ')}`);
   if (process.env.OFFICE_NO_BROWSER) return console.log('skip  the checks in a browser: OFFICE_NO_BROWSER is set');
   if (!installed()) return console.log('skip  the checks in a browser: no Chrome or Edge here (OFFICE_BROWSER can name one)');
-  await sound(ok); await live(ok); await hands(ok); if (!process.env.ONLY_SOUND) await tall(ok);
+  for (const [name, part] of Object.entries(PARTS)) if (!only || name === only) await part(ok);
 }
-if (process.argv[1] === fileURLToPath(import.meta.url)) await pageChecks(t => console.log('ok  ' + t));
+if (process.argv[1] === fileURLToPath(import.meta.url)) await pageChecks(t => console.log('ok  ' + t), process.argv[2]);
