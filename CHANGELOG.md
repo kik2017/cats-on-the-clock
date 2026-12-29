@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (2026-12-29)
+## 1.1.0 (2026-12-30)
 
 - `Cat CCTV` puts your door in a small window that stays on top of your other programs: the cat that has waited longest, how many wait, and its clock. A click on it brings the office forward. In a browser that cannot keep a window on top, it is an ordinary small window and says so.
 - `Take a photo`, just under the bar, makes a picture of your office to share, wide or tall, with today's figures: how often a cat queued, the longest wait of one cat, and the total time with a cat at your door. Lead sessions and the helpers they started are two figures of their own. It is saved on your computer and sent nowhere. Names are left out unless you tick the box.
