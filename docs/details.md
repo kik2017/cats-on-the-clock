@@ -132,7 +132,7 @@ marks as coming from another site gets no answer beyond the page's files, also w
 | Kerchief, tie, chair and rug colour, and the rug's trim | The project: the same one looks the same every day. So a cat at your door can be matched to its rug |
 | Typing, a small green light on the laptop's lid | Working |
 | The word over a cat, or under a name | The tool running now: its name, never what it was given |
-| A cat at your door with a yellow ticket | It waits for you. Longest wait at the door. The clock counts from the engine's `waitingSince` |
+| A cat at your door with a yellow ticket | It waits for you. The ticket is over the cat, or at its feet where it would cover YOU. Longest wait at the door. The clock counts from the engine's `waitingSince` |
 | `since 20:41` instead of a clock | The engine was away during this wait, so its length is not known. After a day it has the date too |
 | An empty chair and a large yellow light on the laptop | Whose desk a waiting cat left |
 | The green runner | Reaches one place past the last cat waiting |

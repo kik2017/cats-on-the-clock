@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { glyph, appTag, APPS } from './theme.js';
 import { clockText } from './model.js';
 import { frame, since } from './marks.js';
+import { DOOR } from './room.js';
 
 const v = new THREE.Vector3(), NEAR = 82;       // pixels for one unit of floor, from which helpers are named
 const text = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -30,6 +31,13 @@ export class Labels {
   // pixels that one unit of floor takes at this place: text follows the zoom, within limits
   px(x, z) { const far = this.camera.position.distanceTo(v.set(x, 0.5, z)); return this.h / (2 * far * Math.tan(this.camera.fov * Math.PI / 360)); }
 
+  // Where the tickets of the queue hang: over the cats, a little lower where the first one would touch your sign, and at their feet
+  // where that is not enough. It goes by the size of the picture alone, so no ticket jumps when the next cat moves up.
+  hang(size) {
+    const s = this.office.plan.spot(0), p = this.px(s.x, s.z), k = size(p), y = (x, y, z) => (1 - v.set(x, y, z).project(this.camera).y) / 2 * this.h;
+    const sign = Math.max(...[-0.63, 0.63].map(x => y(DOOR.x + x, 2.33, DOOR.z + 0.1 - x * 0.36))), over = sign + 1 - (y(s.x, 1.62, s.z) - (12 + (this.names && p > 34 ? 66 : 51)) * k);
+    return { feet: over > 11 * k, gap: 12 * k - Math.max(0, over) };
+  }
   draw(office, camera, w, h, now) {
     Object.assign(this, { office, camera, w, h });
     for (const e of this.all.values()) e.seen = false;
@@ -37,17 +45,18 @@ export class Labels {
     const big = Math.max(1, w / 720), near = NEAR * (frame.tall ? big * 0.8 : 1);
     const size = p => (frame.tall ? Math.min(2.6, Math.max(0.92 * big, p / 68)) : Math.min(1.5, Math.max(0.92, p / 78)));
     const ticket = p => (frame.tall ? Math.min(3, Math.max(0.6, p / 42)) : size(p));
+    const hang = frame.tall ? { feet: true } : this.hang(size);
     for (const [id, a] of office.cats) {
       const d = office.desks.get(id), n = a.node, s = a.status, lead = a.lead;
       if (s === 'waiting') {
-        const aisle = frame.tall && a.at?.kind === 'queue' && a.at.index >= office.plan.row, p = this.px(a.x, a.z), k = ticket(p) * (aisle ? 0.85 : 1);      // one behind the other there is no room for names, and the mark is the plate from its desk
+        const aisle = frame.tall && a.at?.kind === 'queue' && a.at.index >= office.plan.row, p = this.px(a.x, a.z), side = !frame.tall && hang.feet && a.at?.kind === 'queue', k = side ? Math.max(0.6, Math.min(ticket(p), office.plan.step * p / 78)) : ticket(p) * (aisle ? 0.85 : 1);      // one behind the other there is no room for names, and the mark is the plate from its desk
         // a wait the engine could not follow has no length, only a beginning
         const time = !n.waitingSince ? 'waiting' : n.waitCut ? 'since ' + since(n.waitingSince, now) : clockText(now - n.waitingSince);
         const c = a.cat.now, head = c ? c.hipY + 0.4 * Math.sin(c.pitch) + c.headY : 1;
         const name = this.names && p > 34 && !aisle && a.at?.kind === 'queue' && a.phase === 'there' ? `<span>${text(n.name)}</span>` : '';
         // tall: the front row has its tickets at its feet, where the floor is empty, so that they cover neither a cat nor your sign
-        const feet = frame.tall && a.phase === 'there' && a.at?.kind === 'queue' && a.at.index < office.plan.row, [y, z] = feet ? [0, a.z + 0.5] : [a.y + (head + 0.47) * a.cat.size, a.z];
-        this.put('w' + id, 'ticket' + (n.waitCut ? ' cut' : '') + (feet ? ' feet' : ''), a.x, y, z, aisle ? `<b>${time}${Object.hasOwn(APPS, n.app ?? '') ? `<i class="plate ${n.app}"></i>` : ''}</b>` : `<b>${time}</b>` + name + appTag(n.app), { scale: k, rank: 0, below: feet, gap: 12 * k, max: name ? Math.max((office.plan.step - 0.14) * p / k, 20 + time.length * (n.waitCut ? 7.5 : 14)) : 999 });      // a name may be cut short, a clock never
+        const feet = hang.feet && a.phase === 'there' && a.at?.kind === 'queue' && a.at.index < office.plan.row, [y, z] = feet ? [0, a.z + 0.5] : [a.y + (head + 0.47) * a.cat.size, a.z];
+        this.put('w' + id, 'ticket' + (n.waitCut ? ' cut' : '') + (feet ? ' feet' : ''), a.x, y, z, aisle ? `<b>${time}${Object.hasOwn(APPS, n.app ?? '') ? `<i class="plate ${n.app}"></i>` : ''}</b>` : `<b>${time}</b>` + name + appTag(n.app), { scale: k, rank: 0, below: feet, gap: hang.feet || a.phase !== 'there' ? 12 * k : hang.gap, max: name ? Math.max((office.plan.step - 0.14) * p / k, (side ? 5 : 20) + time.length * (n.waitCut ? 7.5 : 14)) : 999 });      // a name may be cut short, a clock never
       }
       // in the pantry the name lies at the cat's feet, as the bubbles are over its head; its desk keeps the name of the rug
       const away = s === 'idle' && office.pantry.has(id);
@@ -92,7 +101,7 @@ export class Labels {
     for (const e of list) if (!e.w) { e.w = e.el.offsetWidth; e.hh = e.el.offsetHeight; }
     for (const e of list) if (e.side) e.x += e.side + e.w * e.scale / 2;
     // the tickets of the front row hang on one line, so that the waits compare at a glance
-    const row = list.filter(e => e.below), line = Math.max(...row.map(e => e.y)); for (const e of row) e.y = line;
+    const row = list.filter(e => e.below), line = Math.max(...row.map(e => e.y)); for (const e of row) e.y = frame.tall ? line : Math.min(e.y, H - e.hh * e.scale - 3);
     const faces = [...this.office.cats.values()].filter(a => a.cat.now).map(a => {
       const c = a.cat, y = a.y + (c.now.hipY + 0.4 * Math.sin(c.now.pitch) + c.now.headY) * c.size, r = 0.33 * c.size * this.px(a.x, a.z), far = this.camera.position.distanceTo(v.set(a.x, a.y, a.z));
       v.set(a.x, y, a.z).project(this.camera);

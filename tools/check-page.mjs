@@ -132,6 +132,11 @@ export async function tall(ok) {
         nodes = [...Array(teams * 9).keys()].map(k => { const t = Math.floor(k / 9), i = k % 9, wait = i > 0 && waits(t, i); return { id: 'n' + k, parent: i ? 'n' + t * 9 : null, kind: i ? 'agent' : 'session', app: k % 3 ? 'claude' : 'codex', name: 'Made-up name ' + k, status: wait ? 'waiting' : 'working', tool: { name: 'Edit' }, startedAt: now - 6e5, lastEventAt: now, waitingSince: wait ? now - 1000 * (9 + 37 * q++) : null, endedAt: null }; });
         await b.size(1080, 1920); await b.go(PAGE + '?motion'); await b.run(`localStorage.setItem('office.welcomed', '1')`); await b.go(PAGE + '?motion'); await until(b, `document.querySelectorAll('.label.ticket').length >= 8`, 'eight tickets'); await sleep(2500);
         const m = await look(b, `${teams} full teams`, { room: true, says: 'LIVE' }); assert(m.tickets >= 8, 'tickets: ' + m.tickets);
+        for (const [w, h] of [[1600, 900], [1366, 768], [1000, 800], [700, 700]]) {      // the same queue in the wide view: every wait is in the window, none on YOU, none on another
+          await b.size(w, h); await b.go(PAGE + '?motion'); await until(b, `document.querySelectorAll('.label.ticket').length >= 8`, 'eight tickets, wide'); await sleep(2500); await still(b);
+          const { says, sign } = await b.run(MEASURE), all = says.filter(s => s[2].includes('ticket')).map(s => s[1]), on = (p, q) => p[0] < q[2] - 0.002 && q[0] < p[2] - 0.002 && p[1] < q[3] - 0.002 && q[1] < p[3] - 0.002;
+          assert(all.length >= 8 && all.every((p, i) => p[0] >= 0 && p[2] <= 1 && p[3] <= 1 && !on(p, sign) && !all.some((q, k) => k < i && on(p, q))), `${teams} teams, ${w} by ${h}: a ticket is on YOU, on another or outside`);
+        }
       }
     });
   } finally { await engine.drop(); }
@@ -316,12 +321,18 @@ export async function corners(ok) {
       // the photo opens the paper that the bar opened before, and the way back makes room for it
       await press1('btnDoor'); if (w >= 620) for (const [id, paper] of [['btnShare', 'share'], ['btnStaff', 'staff']]) { await press1(id); await until(b, `!document.getElementById('${paper}').hidden`); await clear(paper + ' open' + size); await press1(id); }
     }
+    // no ticket on YOU: with a helper, a lead and one from the pantry at the front of the queue
+    const onSign = free.replace(/const mine = [\s\S]*return out/, `for (const t of document.querySelectorAll('.label.ticket')) { const r = t.getBoundingClientRect(); if (hit(r, sign)) out.push(t.textContent + ' covers YOU'); if (r.left < 0 || r.right > W || r.bottom > innerHeight) out.push(t.textContent + ' leaves the window'); } return out`);
+    for (const [w, h] of [[1920, 1080], [1600, 900], [1366, 768], [1280, 800], [1024, 768], [800, 800], [700, 700]]) {
+      await b.size(w, h); await b.go(PAGE + '?sample&motion');
+      for (const t of [39.6, 49, 91]) { await seek(b, t); await still(b); assert.deepEqual(await b.run(onSign), [], `${w} by ${h}, second ${t}`); }
+    }
     // a hand: moved closer it comes, and far enough away again it goes
     await b.size(1280, 800); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); await still(b); const wheel = by => b.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 640, y: 450, deltaX: 0, deltaY: by });
     for (let i = 0; i < 12; i++) await wheel(-240); await comes(back, WAY, 'no way back when a hand has gone closer'); for (let i = 0; i < 30; i++) await wheel(240); await comes(back, false, 'it stays though the whole office is there again');
     // the face: a camera with ears and a cat, drawn here, on the button outside the bar
     assert.deepEqual(await b.run(`(e => [e.textContent.trim(), !!e.closest('header'), e.querySelectorAll('svg#snap path').length > 5, e.querySelector('img, image, use') === null])(document.getElementById('btnShare'))`), ['Take a photo', false, true, true]);
-    ok('the way back to the whole office: there at one cat, at your door and when a hand goes closer, and gone when all of it is in view; the photo with its cat just under the bar; neither covers YOU, a ticket, a paper or the bar, in seven sizes');
+    ok('the way back to the whole office: there at one cat, at your door and when a hand goes closer, and gone when all of it is in view; the photo with its cat just under the bar; neither covers YOU, a ticket, a paper or the bar, in seven sizes; no ticket covers YOU in the wide view either');
   });
 }
 
