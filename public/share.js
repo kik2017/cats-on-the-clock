@@ -73,7 +73,7 @@ export function paint(canvas, { format, sample, room, tickets, cards, list, note
   if (!tall && who && waits) { g.fillStyle = '#20333266'; g.fillRect(M + who * wide(0) - 22, H + 46, 2, 118); }
   list.forEach(([figure, what, when], i) => {
     const at = tall && list.length === 5 && i > 2 ? i + 1 : i;      // tall: the longest wait and the total stand side by side
-    const x = tall ? M + (at % 2) * wide(i) : M + Math.min(i, who) * wide(0) + Math.max(0, i - who) * unit, y = H + (tall ? 110 + Math.floor(at / 2) * 166 : 100), max = wide(i) - (i < who ? 34 : 20);
+    const x = tall ? M + (at % 2) * wide(i) : M + Math.min(i, who) * wide(0) + Math.max(0, i - who) * unit, y = H + (tall ? 102 + Math.floor(at / 2) * 156 : 100), max = wide(i) - (i < who ? 34 : 20);
     say(figure, x, y, tall ? 84 : 72, { weight: 700, max }); say(what, x, y + (tall ? 42 : 36), tall ? 27 : 22, { max }); say(when, x, y + (tall ? 76 : 63), tall ? 24 : 19, { colour: FAINT, weight: 500, max });
   });
   if (!list.length) say('No figures yet', M, H + 100, tall ? 60 : 52, { weight: 700 });
