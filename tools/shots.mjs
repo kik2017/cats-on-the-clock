@@ -19,6 +19,7 @@ const AT = 39.6;      // the second of the sample run that shows every state at 
 export const SHOTS = {
   'office-whole': { t: AT, w: 1600, h: 900, view: ['home'] },
   'queue-at-your-door': { t: AT, w: 1600, h: 900, view: ['door'] },
+  'pantry': { t: 72.5, w: 1600, h: 900, view: ['pantry'] },
   'team-close': { t: AT, w: 1600, h: 900, view: ['team', 'Bakery website'] },
   'office-tall': { t: AT, w: 1080, h: 1920, view: ['home'] },
   'tall-your-door': { t: AT, w: 1080, h: 1920, view: ['door'] },

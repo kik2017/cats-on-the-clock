@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { Cat } from './cat.js';
 import { Desk, TOP, SEAT, SEAT_Z, STAND_Z, scrollCode } from './desk.js';
-import { Room, WIDE, DOOR, SIGN } from './room.js';
+import { Room, WIDE, DOOR, SIGN, pantryOf } from './room.js';
 import { bundles } from './model.js';
 import { Floor, parked, over, where, TICK } from './nav.js';
-import { part, mesh, merge, box, rod, hash, scrap } from './shapes.js';
+import { part, mesh, merge, box, rod, hash, scrap, bubble, TALKS } from './shapes.js';
 import { lookOf, LINE, GINGER, COATS } from './theme.js';
 
 const COL = [1.36, 3.22], ROWS = [0.32, 2.72];
@@ -24,6 +24,7 @@ function rugFor(team) {
 // how far each layer of a rug reaches over its size, sideways and in depth: the edge, the rug, then the trim and the rug inside it
 const EDGES = [[[0.11, 0.11], [0, 0]], [[0.11, 0.11], [0, 0], [-0.13, -0.13], [-0.2, -0.2]], [[0.11, 0.11], [0, 0], [-0.12, 0], [-0.3, 0]]];
 const STRETCH = 1.8, GLANCE = 1.7;      // seconds
+const TURN = 3.4, SAID = 2.5, CHOOSE = 5, BETWEEN = 9;      // in the pantry: one talks for a turn, its bubble a little shorter; so long at a machine, and so long until the next one goes
 
 export class Office {
   constructor(calm = false, plan = WIDE) {
@@ -36,10 +37,15 @@ export class Office {
     this.desks = new Map();      // node id -> { desk, team, place, x, z, yaw, there }
     this.cats = new Map();       // node id -> actor
     this.leaving = [];           // actors on their way out, and desks being cleared
+    this.pantry = new Map();     // node id -> its place there, 0 to 5: three to an arc, the middle one first
+    this.visit = null; this.hungry = BETWEEN / 2; this.trips = 0;      // who is at a machine: { id, machine, left, wait }. hungry: seconds until the next one goes
+    this.talk = [0, 1].map(() => { const s = new THREE.Sprite(bubble(0)); s.center.set(0.5, 0.1); s.visible = false; s.renderOrder = 4; this.object.add(s); return s; });
     this.t = 0; this.door = 0; this.queue = []; this.waiting = 0; this.settled = false; this.version = 0;
     this.room.setRows(1); this.replan();
   }
-  get rows() { return Math.max(1, this.minRows ?? 1, ...[...this.teams.values()].map(t => this.plan.slots[t.slot].row)); }
+  // where the pantry goes with the back wall, the wall stays while somebody is there
+  get rows() { return Math.max(1, this.minRows ?? 1, this.pantry.size && !this.plan.pantry.side ? this.kept ?? 1 : 1, ...[...this.teams.values()].map(t => this.plan.slots[t.slot].row)); }
+  get nook() { return pantryOf(this.plan, this.room.want); }
   get aisle() { return this.plan.name === 'tall' && this.queue.length > this.plan.row; }      // the queue turns up the aisle
   // the same people in the other plan of the room; everybody is put in place at once
   setPlan(plan) {
@@ -56,13 +62,14 @@ export class Office {
     for (const d of this.desks.values()) scrap(d.desk.object);
     for (const t of this.teams.values()) scrap(t.group);
     for (const d of this.fading ?? []) scrap(d.object);
+    this.pantry.clear(); this.visit = null; this.hungry = BETWEEN / 2; this.kept = 1;
     this.cats.clear(); this.desks.clear(); this.teams.clear(); this.leaving = []; this.fading = []; this.queue = [];
     this.waiting = 0; this.door = 0; this.settled = false; this.arranged = null; this.version++; this.knocked = -9;
     this.room.setRows(this.rows); this.room.back = this.room.want; this.room.place(); this.replan();
   }
 
   rename(from, to) {   // a started session has reported in under its real id: same cat, same desk
-    for (const map of [this.cats, this.desks]) if (map.has(from) && !map.has(to)) { map.set(to, map.get(from)); map.delete(from); }
+    for (const map of [this.cats, this.desks, this.pantry]) if (map.has(from) && !map.has(to)) { map.set(to, map.get(from)); map.delete(from); }
     if (this.teams.has(from) && !this.teams.has(to)) { this.teams.set(to, this.teams.get(from)); this.teams.delete(from); }
     for (const t of this.teams.values()) if (t.places.has(from)) { t.places.set(to, t.places.get(from)); t.places.delete(from); }
   }
@@ -76,6 +83,8 @@ export class Office {
     // at your door without a rug, as the room is full: the list knows whether it is a lead
     const depth = new Map(arranged.staff.map(r => [r.id, r.depth]));
     for (const n of arranged.queue) if (!people.has(n.id)) people.set(n.id, { node: n, team: null, lead: depth.get(n.id) === 0 });
+    const rests = arranged.pantry ?? [];      // also an idle one that has no rug, as the room is full
+    for (const n of rests) if (!people.has(n.id)) people.set(n.id, { node: n, team: null, lead: depth.get(n.id) === 0 });
     for (const { node } of people.values()) if (node.was && !this.cats.has(node.id) && this.cats.has(node.was)) this.rename(node.was, node.id);
 
     // team areas
@@ -93,7 +102,8 @@ export class Office {
       this.object.add(group);
       this.teams.set(t.lead.id, { slot, look, colour, places: new Map(), group, rug, size: null, lines: null, key: '', grow: 0 });
     }
-    this.room.setRows(this.rows);
+    this.settle(new Set(rests.map(n => n.id)));
+    this.kept = this.rows; this.room.setRows(this.rows);
     if (instant || this.calm) { this.room.back = this.room.want; this.room.place(); }
 
     // desks
@@ -179,9 +189,35 @@ export class Office {
   }
   exit() { return { key: 'exit', kind: 'exit', x: this.plan.door, y: 0, z: this.room.want - 1.15, yaw: Math.PI }; }
 
+  // Who has which place in the pantry. Nobody is left to talk to the wall: one that is alone in its arc joins the others, or is joined
+  settle(ids) {
+    const seats = this.pantry, arc = s => Math.floor(s / 3), free = k => [0, 1, 2].map(i => k * 3 + i).find(s => ![...seats.values()].includes(s)), size = k => [...seats.values()].filter(s => arc(s) === k).length;
+    for (const id of seats.keys()) if (!ids.has(id)) seats.delete(id);
+    for (const id of ids) if (!seats.has(id)) { const k = [0, 1].sort((a, b) => (size(b) === 1) - (size(a) === 1) || size(b) - size(a)).find(k => size(k) < 3); if (k === undefined) break; seats.set(id, free(k)); }
+    const last = k => [...seats].filter(([, s]) => arc(s) === k).at(-1)[0];
+    for (const [k, o] of [[1, 0], [0, 1]]) { if (size(k) === 1 && size(o) === 3) seats.set(last(o), free(k)); else if (size(k) === 1 && size(o) && size(o) < 3) seats.set(last(k), free(o)); }
+    for (const k of [0, 1]) if (size(k) === 2 && free(k) === k * 3) seats.set(last(k), k * 3);      // two sit side by side, not with a gap between
+    if (this.visit && !seats.has(this.visit.id)) this.visit = null;
+  }
+  // Now and then one of those who are there goes to a machine and comes back
+  snack(dt) {
+    if (this.calm) return;
+    const v = this.visit;
+    if (v) { const a = this.cats.get(v.id); v.wait -= dt; if (a?.phase === 'there' && a.at.kind === 'machine') v.left -= dt; if (v.left > 0 && v.wait > 0) return; this.visit = null; this.hungry = BETWEEN; if (a && this.pantry.has(v.id)) this.send(a, this.goalOf(v.id, a)); return; }
+    if ((this.hungry -= dt) > 0) return;
+    const all = [...this.pantry.keys()].filter(id => { const a = this.cats.get(id); return a?.phase === 'there' && a.at.kind === 'pantry' && a.status === 'idle'; });
+    if (!all.length || all.length < this.pantry.size) return;
+    const id = all[this.trips % all.length]; this.visit = { id, machine: this.trips++ % 2, left: CHOOSE, wait: 25 }; this.send(this.cats.get(id), this.goalOf(id, this.cats.get(id)));
+  }
+
   goalOf(id, a, sits) {
     const q = sits ? -1 : this.queue.indexOf(id);
     if (q >= 0) { const s = this.plan.spot(q); return { key: 'q' + q, kind: 'queue', index: q, x: s.x, y: 0, z: s.z, yaw: s.yaw }; }
+    const rest = sits || q >= 0 ? undefined : this.pantry.get(id);
+    if (rest !== undefined) {
+      const m = this.visit?.id === id ? this.visit.machine : -1, s = m < 0 ? this.nook.seats[rest] : this.nook.machines[m];
+      return { key: (m < 0 ? 'pantry' + rest : 'machine' + m) + ',' + s.z, kind: m < 0 ? 'pantry' : 'machine', seat: rest, x: s.x, y: 0, z: s.z, yaw: s.yaw };
+    }
     const d = this.desks.get(id);
     if (!d) return this.exit();
     const top = a.status === 'done', sin = Math.sin(d.yaw), cos = Math.cos(d.yaw), at = (x, z) => ({ x: d.x + x * cos + z * sin, z: d.z - x * sin + z * cos });
@@ -212,7 +248,7 @@ export class Office {
       // two that want each other's place: this one makes room for a moment
       if (seat || a.phase === 'out' || now - a.stuck < 1 || !others.some(o => o.goal && Math.hypot(o.goal.x - a.x, o.goal.z - a.z) < 1)) return;
       const spots = [...Array(8).keys()].map(this.plan.spot), seats = [...this.desks].map(([id, d]) => this.goalOf(id, { status: 'working' }, d).stand);
-      const side = this.floor.aside(a, [...spots, ...seats, { x: this.plan.door, z: this.room.want + 0.6 }, ...others.map(o => ({ x: o.track.x.at(-1), z: o.track.z.at(-1) }))]);
+      const side = this.floor.aside(a, [...spots, ...seats, ...this.nook.seats, ...this.nook.machines, { x: this.plan.door, z: this.room.want + 0.6 }, ...others.map(o => ({ x: o.track.x.at(-1), z: o.track.z.at(-1) }))]);
       track = side && this.floor.plan(from, side, { now, others, size: a.cat.size });
       if (!track) return;
       a.stuck = 0;
@@ -230,8 +266,8 @@ export class Office {
       if (a.phase === 'walk' ? a.track.key !== a.goal.key || a.stale : a.at?.key !== a.goal.key) late.push(a);
     }
     if (!late.length) return;
-    // who goes out first, then who leaves the queue, the queue from the front, those going back to work; who comes in is last
-    const turn = a => (a.phase === 'out' ? 200 : a.goal.kind === 'exit' ? 0 : a.at?.kind === 'queue' && a.goal.kind !== 'queue' ? 0.5 : a.goal.kind === 'queue' ? 1 + a.goal.index : 100);
+    // who goes out first, then who leaves the queue, the queue from the front, those going back to work, those with time for the pantry; who comes in is last
+    const turn = a => (a.phase === 'out' ? 200 : a.goal.kind === 'exit' ? 0 : a.at?.kind === 'queue' && a.goal.kind !== 'queue' ? 0.5 : a.goal.kind === 'queue' ? 1 + a.goal.index : a.goal.kind === 'pantry' || a.goal.kind === 'machine' ? 150 : 100);
     late.sort((a, b) => turn(a) - turn(b));
     for (const a of late.slice(0, 2)) this.lead(a, everyone.filter(o => o !== a && o.track).map(o => ({ track: o.track, size: o.cat.size, goal: o.goal })));
   }
@@ -248,7 +284,7 @@ export class Office {
     this.floorKey = key;
     const wall = this.room.want;      // with a door in it
     rects.push({ x0: this.plan.x0 - 1, x1: this.plan.door - 0.55, z0: wall - 2, z1: wall }, { x0: this.plan.door + 0.55, x1: this.plan.x1 + 1, z0: wall - 2, z1: wall });
-    this.floor.set({ x0: this.plan.x0 + 0.34, x1: this.plan.x1 - 0.3, z0: wall - 1.3, z1: this.plan.front - 0.05 }, rects);
+    this.floor.set({ x0: this.plan.x0 + 0.34, x1: Math.max(this.plan.x1, this.plan.pantry.x1) - 0.3, z0: wall - 1.3, z1: this.plan.front - 0.05 }, rects);
     for (const a of [...this.cats.values(), ...this.leaving]) if (a.track && this.floor.crosses(a.track, this.t)) { a.stale = true; a.ask = 0; }
   }
 
@@ -289,7 +325,8 @@ export class Office {
   update(dt, camera) {
     this.t += dt;
     const t = this.t, everyone = [...this.cats.values(), ...this.leaving], p = {};
-    this.leadAll(everyone, dt);
+    this.snack(dt); this.leadAll(everyone, dt);
+    const talks = this.chat();
     let staffBusy = false;
     for (const a of everyone) {
       let mode = 'idle', speed = 0;
@@ -316,22 +353,23 @@ export class Office {
         if (q >= 1) { a.phase = a.then; a.y = g.y; if (a.then === 'there') { a.at = g; a.track = null; } }
       }
       if (a.phase === 'there') {
-        a.x = a.at.x; a.z = a.at.z; a.y = a.at.y; a.yaw = turn(a.yaw, a.at.yaw, dt * 8);
-        mode = a.at.kind === 'queue' ? 'wait' : { working: 'type', waiting: 'idle', failed: 'fail', done: 'sleep', idle: 'idle' }[a.status];
-        if (a.stretch > 0) { a.stretch -= dt; if ((mode === 'idle' || mode === 'sleep') && a.at.kind !== 'queue' && a.status !== 'waiting' && !this.calm) mode = 'stretch'; else a.stretch = 0; }
+        a.x = a.at.x; a.z = a.at.z; a.y = a.at.y; if (a.at.kind !== 'pantry') a.yaw = turn(a.yaw, a.at.yaw, dt * 8);
+        if (a.at.kind === 'pantry' && a.status === 'idle') a.yaw = turn(a.yaw, talks.get(a)?.yaw ?? a.at.yaw, dt * 3);
+        mode = a.at.kind === 'queue' ? 'wait' : a.status === 'idle' && a.at.kind === 'pantry' ? (talks.has(a) ? 'chat' : 'idle') : a.status === 'idle' && a.at.kind === 'machine' ? 'choose' : { working: 'type', waiting: 'idle', failed: 'fail', done: 'sleep', idle: 'idle' }[a.status];
+        if (a.stretch > 0) { a.stretch -= dt; if ((mode === 'idle' || mode === 'sleep') && a.at.stand && a.status !== 'waiting' && !this.calm) mode = 'stretch'; else a.stretch = 0; }
       }
       a.mode = mode;
       const cat = a.cat;
       cat.place = a.at?.index ?? -1; cat.object.visible = a.phase !== 'out';
       // in the queue the face turns to whoever is looking: that is who they wait for
-      let face = 0;
+      let face = mode === 'chat' ? talks.get(a).face : 0;
       if (mode === 'wait' && camera) { face = Math.atan2(camera.position.x - a.x, camera.position.z - a.z) - a.yaw; face = Math.max(-1.25, Math.min(1.25, Math.atan2(Math.sin(face), Math.cos(face)))); }
       // somebody knocks: who sits at a desk looks over, each a little later than the other, and goes on with what it does
       let glance = 0; const since = t - this.knocked - (cat.seed % 1) * 0.8;
-      if (!this.calm && a.phase === 'there' && (mode === 'type' || mode === 'idle') && a.status !== 'waiting' && since > 0 && since < GLANCE) glance = Math.sin(since / GLANCE * Math.PI) ** 0.6;
+      if (!this.calm && a.phase === 'there' && (mode === 'type' || mode === 'idle' || mode === 'chat') && a.status !== 'waiting' && since > 0 && since < GLANCE) glance = Math.sin(since / GLANCE * Math.PI) ** 0.6;
       const door = Math.atan2(DOOR.x - a.x, DOOR.z - a.z) - a.yaw, side = Math.max(-1.0, Math.min(1.0, Math.atan2(Math.sin(door), Math.cos(door))));
       cat.object.position.set(a.x, a.y, a.z); cat.object.rotation.y = a.yaw;
-      cat.update(dt, t, mode, { speed, deskY: TOP + 0.03 - SEAT, deskZ: 0.52, face, glance, over: side, calm: this.calm });
+      cat.update(dt, t, mode, { speed, deskY: TOP + 0.03 - SEAT, deskZ: 0.52, face, talks: !!talks.get(a)?.talks, glance, over: side, calm: this.calm });
       cat.shade.visible = a.y < 0.1 || mode === 'sleep';
     }
     this.leaving = this.leaving.filter(a => !a.gone || (this.object.remove(a.cat.object), false));
@@ -354,16 +392,37 @@ export class Office {
     this.room.update(dt, this.queue.length, this.door > 0, staffBusy, camera, this.calm);
   }
 
+  // Who talks to whom in the pantry: in each arc one after the other has its turn, the rest look at it. Two make a talk, one does not.
+  // Gives each of them how far it turns its body and its head, and shows the bubble of whoever talks.
+  chat() {
+    const out = new Map(), t = this.calm ? 0 : this.t, seats = this.nook.seats;
+    for (const k of [0, 1]) {
+      const s = this.talk[k], all = [...this.pantry].filter(([id, seat]) => Math.floor(seat / 3) === k && this.cats.get(id)?.status === 'idle' && this.cats.get(id).phase === 'there' && this.cats.get(id).at.kind === 'pantry').sort((a, b) => a[1] - b[1]).map(([id, seat]) => ({ a: this.cats.get(id), seat }));
+      s.visible = false;
+      if (all.length < 2) continue;
+      const n = Math.floor((t + k * 1.6) / TURN), at = (t + k * 1.6) - n * TURN, one = all[n % all.length], next = all[(n + 1) % all.length];
+      for (const { a, seat } of all) {
+        // the one in the middle turns to where the others are, and half back to the room, so that its face is seen
+        const to = a === one.a ? next.a : one.a, near = all.filter(o => o.a !== a), yaw = seat % 3 ? seats[seat].yaw : near.length > 1 ? 0 : Math.sign(near[0].a.x - a.x) * 0.5, d = Math.atan2(to.x - a.x, to.z - a.z) - a.yaw;
+        out.set(a, { yaw, face: Math.max(-1.1, Math.min(1.1, Math.atan2(Math.sin(d), Math.cos(d)))), talks: a === one.a });
+      }
+      if (at > SAID) continue;
+      const grow = this.calm ? 1 : Math.min(1, at / 0.18, (SAID - at) / 0.15 + 0.01), size = 0.74 * grow; s.material = bubble((n * 3 + k * 2) % TALKS); s.visible = true; s.scale.set(size * 1.2, size, 1); s.position.set(one.a.x, 1.32 * one.a.cat.size, one.a.z);
+    }
+    return out;
+  }
+
   // corners of the picture for the camera
   bounds(kind, id) {
     const box3 = (x0, x1, y0, y1, z0, z1) => [x0, x1].flatMap(x => [y0, y1].flatMap(y => [z0, z1].map(z => new THREE.Vector3(x, y, z))));
     if (kind === 'door') { const last = this.plan.spot(Math.max(2, Math.min(7, this.queue.length - 1))); if (this.plan.name === 'tall') return [...box3(-8.9, Math.max(-1.0, last.x + 1.1), 0, 1.2, 6.2, 8.2), new THREE.Vector3(-7.3, -1.6, 9.0), new THREE.Vector3(-7.35, 3.0, 6.0)]; return [...box3(this.plan.x0 + 0.3, last.x + 1.3, 0, 1.8, 6.2, 8.3), new THREE.Vector3(-7.35, 3.0, 6.0)]; }
     if (kind === 'team') { const t = this.teams.get(id); if (t) { const s = this.plan.slots[t.slot]; const r = rugFor(t); return [...box3(s.x + r.x0, s.x + r.x1, 0, 0.8, s.z + r.z0, s.z + r.z1), new THREE.Vector3(s.x, 2.9, s.z - 2.7)]; } }
     if (kind === 'cat') { const a = this.cats.get(id); if (a && this.plan.name === 'tall') return box3(a.x - 2.7, a.x + 2.7, 0, 2.2, a.z - 1.6, a.z + 1.8); return a ? box3(a.x - 1.5, a.x + 1.5, 0, 2.0, a.z - 1.1, a.z + 1.3) : null; }
-    const back = this.room.want;
+    const back = this.room.want, n = this.nook, nook = [...box3(n.x0, n.x1, 0, 0, n.z0, n.z1), new THREE.Vector3(n.x0, 2.7, n.z0), new THREE.Vector3(n.x1, 2.7, n.z0)];
+    if (kind === 'pantry') return nook;
     // tall: what has to be seen, not the bare edges of the floor, which may run out of the picture
-    if (this.plan.name === 'tall') { const last = this.plan.slots[this.rows - 1].z; return [...box3(-8.9, this.aisle ? 2.5 : 1.1, 0, 0, last - 3, 8.2), new THREE.Vector3(-7.3, -1.6, 9.0), new THREE.Vector3(-0.2, -1.6, 9.0), new THREE.Vector3(-4.6, 2.6, last - 2.6), new THREE.Vector3(-8.5, 3.0, 6.6)]; }
-    return [...box3(this.plan.x0, this.plan.x1, 0, 0, back, this.plan.front), new THREE.Vector3(this.plan.x0, 3, back), new THREE.Vector3(this.plan.x1, 3, back), new THREE.Vector3(this.plan.x0 - 0.2, 3, this.plan.front)];
+    if (this.plan.name === 'tall') { const last = this.plan.slots[this.rows - 1].z; return [...box3(-8.9, this.aisle ? 2.5 : 1.1, 0, 0, last - 3, 8.2), new THREE.Vector3(-7.3, -1.6, 9.0), new THREE.Vector3(-0.2, -1.6, 9.0), new THREE.Vector3(-4.6, 2.6, last - 2.6), new THREE.Vector3(-8.5, 3.0, 6.6), new THREE.Vector3(-8.9, 2.1, n.z0 + 0.6), new THREE.Vector3(-0.4, 1.2, n.z0 + 2)]; }
+    return [...nook, ...box3(this.plan.x0, this.plan.x1, 0, 0, back, this.plan.front), new THREE.Vector3(this.plan.x0, 3, back), new THREE.Vector3(this.plan.x1, 3, back), new THREE.Vector3(this.plan.x0 - 0.2, 3, this.plan.front)];
   }
 }
 function turn(from, to, by) { const d = Math.atan2(Math.sin(to - from), Math.cos(to - from)); return from + d * Math.min(1, by); }

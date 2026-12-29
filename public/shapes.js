@@ -67,5 +67,22 @@ export function glowBall(size) {
   s.scale.setScalar(size);
   return s;
 }
+// What cats in the pantry talk about: a bubble with a small picture in it. Pictures only, never a letter, as nobody said it.
+const TALK = [
+  g => { for (const x of [-32, 0, 32]) { g.beginPath(); g.arc(x, 0, 10, 0, 7); g.fill(); } },
+  g => { g.beginPath(); g.ellipse(-8, 0, 34, 18, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(20, 0); g.lineTo(46, -19); g.lineTo(46, 19); g.fill(); g.fillStyle = '#FFF9EC'; g.beginPath(); g.arc(-26, -4, 4, 0, 7); g.fill(); },
+  g => { g.fillRect(-28, -18, 40, 42); g.lineWidth = 8; g.beginPath(); g.arc(14, 2, 13, -1.4, 1.4); g.stroke(); g.lineWidth = 5; for (const x of [-18, -2]) { g.beginPath(); g.moveTo(x, -25); g.quadraticCurveTo(x + 8, -31, x, -38); g.stroke(); } },
+  g => { g.beginPath(); g.arc(-4, 0, 27, 0, 7); g.fill(); g.strokeStyle = '#FFF9EC'; g.lineWidth = 4; for (const k of [-12, 0, 12]) { g.beginPath(); g.arc(-4 + k, k - 22, 30, 0.7, 2.4); g.stroke(); } g.strokeStyle = g.fillStyle; g.beginPath(); g.moveTo(16, 18); g.quadraticCurveTo(34, 32, 46, 18); g.stroke(); },
+  g => { g.beginPath(); g.ellipse(0, 12, 19, 15, 0, 0, 7); g.fill(); for (const [x, y] of [[-26, -4], [-10, -19], [10, -19], [26, -4]]) { g.beginPath(); g.ellipse(x, y, 8, 11, x / 60, 0, 7); g.fill(); } },
+];
+export const TALKS = TALK.length;
+const bubbles = [];
+export function bubble(i) {
+  return (bubbles[i] ??= new THREE.SpriteMaterial({ transparent: true, depthWrite: false, map: canvasTexture(192, 160, (g, w) => {
+    const shape = grow => { g.beginPath(); g.ellipse(w / 2, 62, 82 + grow, 54 + grow, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(w / 2 - 18 - grow, 104); g.lineTo(w / 2 + 18 + grow, 104); g.lineTo(w / 2, 142 + grow * 1.6); g.fill(); };
+    g.fillStyle = '#244744'; shape(6); g.fillStyle = '#FFF9EC'; shape(0);
+    g.translate(w / 2, 62); g.fillStyle = g.strokeStyle = '#244744'; g.lineCap = 'round'; TALK[i](g);
+  }) }));
+}
 export const seeded = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 export const hash = text => { let h = 2166136261; for (const c of String(text)) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h >>> 0; };

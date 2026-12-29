@@ -74,7 +74,7 @@ export async function tall(ok) {
       await press(b, '#sheet .shut'); await sleep(300);
       await press(b, '#btnConnect'); await until(b, '__office.sheet.open && __office.sheet.info'); await sleep(1500); await look(b, size + ', Connect'); await press(b, '#sheet .shut');
       await b.run(`document.getElementById('btnMenu').click(); document.getElementById('key').open = true`); await sleep(300); await look(b, size + ', the menu with the Key'); await press(b, '#btnMenu');
-      await press(b, '#btnTour'); for (let i = 1; i <= 8; i++) { await sleep(1200); const m = await look(b, `${size}, step ${i} of the tour`); if (i === 5) assert(m.says.filter(s => s[2].includes('ticket')).length === 3); if (i < 8) await press(b, '#tour [data-do=next]'); } await press(b, '#tour .skip');
+      await press(b, '#btnTour'); for (let i = 1; i <= 9; i++) { await sleep(1200); const m = await look(b, `${size}, step ${i} of the tour`); if (i === 5) assert(m.says.filter(s => s[2].includes('ticket')).length === 3); if (i < 9) await press(b, '#tour [data-do=next]'); } await press(b, '#tour .skip');
     }
     // a sheet of any height: it leaves the room its place and scrolls, and no ticket hangs under it, also where other letters make
     // the tickets so wide that they do not fit side by side (Linux without these fonts)
@@ -119,7 +119,7 @@ export async function tall(ok) {
       await comes(() => b.run(`parseFloat(document.body.style.getPropertyValue('--under')) - Math.round(document.querySelector('header').offsetHeight)`), 0, 'the papers do not follow the header');
     }
     // the tour's paper covers no cat, in none of its steps
-    for (const [w, h] of [[1280, 720], [1600, 900]]) { await b.size(w, h); await b.go(PAGE + '?sample&motion'); await press(b, '#btnTour'); for (let i = 1; i <= 6; i++) { await still(b);
+    for (const [w, h] of [[1280, 720], [1600, 900]]) { await b.size(w, h); await b.go(PAGE + '?sample&motion'); await press(b, '#btnTour'); for (let i = 1; i <= 7; i++) { await still(b);
       assert.deepEqual(await b.run(`(() => { const o = __office, t = document.getElementById('tour').getBoundingClientRect(); return [...o.office.cats.values()].filter(a => a.status === 'waiting').filter(a => { const v = o.camera.position.clone().set(a.x, 0.6, a.z).project(o.camera), x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight; return x > t.left && x < t.right && y > t.top && y < t.bottom; }).map(a => a.node.name); })()`), [], `step ${i} of the tour covers who waits, at ${w}`); await press(b, '#tour [data-do=next]'); } }
     assert.deepEqual(await b.run(`['seek', 'office', 'camera', 'controls', 'card', 'sheet', 'staff', 'tour', 'hold', 'view', 'run', 'stats'].filter(k => !(k in __office))`), []);
   });
@@ -241,7 +241,7 @@ export async function door(ok) {
       const [mine, ticket] = await b.run(`[${D}.says.querySelector('.ticket b').textContent, [...document.querySelectorAll('.label.ticket')].find(e => e.textContent.includes('Opening hours')).querySelector('b').textContent].map(t => Number(t.slice(-2)))`); assert(Math.abs(mine - ticket) <= 1, `Cat CCTV says ${mine}, the ticket ${ticket}`);
       await press(b, '#btnNames'); await comes(async () => (await says()).includes('Opening'), false, 'a hidden name stands in Cat CCTV'); await press(b, '#btnNames');
       // cheap: a small part of what the room takes, twelve pictures a second at most, and the room itself draws what it drew
-      calls = await b.run(D + '.renderer.info.render.calls'); assert(calls > 5 && calls < 60 && calls * 10 < before, `Cat CCTV takes ${calls} draw calls, the room ${before}`); assert.equal((await b.run(`__office.view('home')`)).calls, before, 'the room draws more while Cat CCTV is open');
+      calls = await b.run(D + '.renderer.info.render.calls'); assert(calls > 5 && calls < 60 && calls * 10 < before, `Cat CCTV takes ${calls} draw calls, the room ${before}`); assert(Math.abs((await b.run(`__office.view('home')`)).calls - before) <= 2, 'the room draws more while Cat CCTV is open');      // two: the bubbles in the pantry come and go
       const n = await b.run(D + '.drawn'); await sleep(3000); const drew = await b.run(D + '.drawn') - n; assert(drew <= 40, drew + ' pictures in three seconds');
       // nobody waits: a door, and nothing to draw again
       await b.run('__office.hold(false)'); await seek(b, 10); await comes(says, 'Nobody is waiting'); await sleep(600); const still = await b.run(D + '.drawn'); await sleep(1500); assert.equal(await b.run(D + '.drawn'), still, 'a quiet door is drawn again and again');
@@ -325,7 +325,34 @@ export async function corners(ok) {
   });
 }
 
-const PARTS = { sound, live, hands, door, card, corners, tall };
+// The pantry in the page: its button, the way back, a click on a cat there, names on and off, and the walk to your door
+export async function pantry(ok) {
+  await office(async b => {
+    const O = '__office.office', who = `JSON.stringify([...${O}.pantry.keys()].map(id => ${O}.cats.get(id).status))`, back = () => b.run(`!document.getElementById('btnBack').hidden`), plates = () => b.run(`[...document.querySelectorAll('.label.rests')].map(e => e.querySelector('b').textContent).sort().join()`);
+    for (const [w, h] of [[1600, 900], [1280, 800], [700, 700], [600, 700], [390, 844], [1080, 1920]]) {
+      const size = ` at ${w} by ${h}`; await b.size(w, h); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); await still(b); assert.equal(await b.run(who), '["idle","idle","idle"]'); assert.equal(await back(), false);
+      // the whole of the pantry is in the picture of the whole office, and in its own
+      const inside = () => b.run(`(() => { const o = __office; return o.office.bounds('pantry').every(q => { const v = q.clone().project(o.camera); return Math.abs(v.x) < 1.01 && Math.abs(v.y) < 1.01; }); })()`);
+      assert(await inside(), 'the pantry runs out of the whole office' + size); if (w < 500 || w === 1080) await press(b, '#btnMenu'); await press(b, '#btnPantry'); await still(b); assert(await inside(), 'the pantry runs out of its own picture' + size); assert.equal(await back(), true, 'no way back from the pantry' + size);
+      await comes(plates, 'Photo album,Reading list,Receipts', 'the names in the pantry' + size); await b.run(`document.getElementById('btnBack').click()`); await still(b); assert.equal(await back(), false);
+    }
+    await b.size(1280, 800); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); await press(b, '#btnPantry'); await still(b);
+    // all that is written there is names and tools: with names off nothing is
+    await press(b, '#btnNames'); await sleep(200); assert.equal(await plates(), ''); await press(b, '#btnNames');
+    // a click on a cat opens the same card, and it says idle
+    const [x, y] = await b.run(`(() => { const o = __office, a = [...o.office.cats.values()].find(a => a.node.name === 'Receipts'), v = o.camera.position.clone().set(a.x, 0.6, a.z).project(o.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); await comes(() => b.run(`document.getElementById('card').hidden ? '' : document.getElementById('cardName').textContent + '|' + document.querySelector('#card .is span').textContent`), 'Receipts|Idle', 'the card of a cat in the pantry'); await b.run('__office.card.close()');
+    assert.deepEqual(await b.run(`[...document.querySelectorAll('#cats button')].filter(b => /Photo album|Reading list|Receipts/.test(b.ariaLabel)).map(b => b.ariaLabel.split(', ').at(-1))`), ['idle', 'idle', 'idle']);
+    const calls = async (view, on) => b.run(`(() => { const o = __office, n = o.office.room.nook; n.visible = ${on}; for (const id of o.office.pantry.keys()) o.office.cats.get(id).cat.object.traverse(m => { if (m !== o.office.cats.get(id).cat.object) m.layers.set(${on} ? 0 : 5); }); const c = o.view('${view}').calls; n.visible = true; return c; })()`);
+    await b.size(1600, 900); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); await b.run('__office.seek(39.6)'); const all = await calls('home', true), less = await calls('home', false), cat = (all - less) / 3; assert(all < 1100 && all - less < 160, `the pantry takes ${all - less} of ${all} draw calls`);
+    // one is called: it goes to your door while the others stay, its ticket shows at once, and it is in no pantry
+    await b.run('__office.seek(80.8)'); const before = await b.run(`${O}.pantry.size`); await b.run('__office.seek(81.6)'); await b.run(`__office.view('home')`);
+    const at = await b.run(`(() => { const o = __office, a = [...o.office.cats.values()].find(a => a.node.name === 'Photo album'); return [a.status, a.phase, a.goal.kind, o.office.pantry.has(a.id), document.querySelectorAll('.label.ticket').length]; })()`); assert.deepEqual(at, ['waiting', 'walk', 'queue', false, 1]); assert(before >= 3 && await b.run(`${O}.pantry.size`) >= 2);
+    ok(`the pantry: its button, the way back and all of it in the picture in six sizes; the same card, names only while Names is on; whoever is called leaves for your door at once with its ticket. ${all - less} of ${all} draw calls`);
+  });
+}
+
+const PARTS = { sound, live, hands, door, card, corners, pantry, tall };
 export async function pageChecks(ok, only) {
   if (only && !Object.hasOwn(PARTS, only)) throw new Error(`there is no part ${only}, only ${Object.keys(PARTS).join(', ')}`);
   if (process.env.OFFICE_NO_BROWSER) return console.log('skip  the checks in a browser: OFFICE_NO_BROWSER is set');

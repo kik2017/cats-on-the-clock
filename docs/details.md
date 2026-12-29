@@ -5,7 +5,7 @@ What the [README](../README.md) leaves out: every mark in the room, the tall vie
 ## Using it
 
 - Drag to turn, wheel to zoom, right-drag to move. **Whole office** goes back to the home view, **Your door** goes to the
-  queue, and a double click on a team's rug goes to that team. Whenever less than the whole room is in the window, **Back to the
+  queue, **Pantry** to the pantry, and a double click on a team's rug goes to that team. Whenever less than the whole room is in the window, **Back to the
   whole office** stands in its upper left corner.
 - **Names** switches the name plates off, for privacy on screen. State marks, clocks, tool names, and the Claude and Codex
   marks stay.
@@ -20,6 +20,10 @@ What the [README](../README.md) leaves out: every mark in the room, the tall vie
 - **The paper on a desk is data:** the tokens that session has used, also those read from a cache. One bundle is up to 100
   thousand, two up to 1 million, three up to 10 million, four up to 100 million, five more than that. No paper means no figure yet. The cat's card
   has it in words. No other paper lies in the room.
+- **The pantry is where idle cats go,** leads and helpers alike, after 30 seconds in which nothing was heard of the session. It holds six. When it is
+  full the others stay idle at their desks. An idle session for which the room has no rug free can be in the pantry too. Whoever
+  works again walks back to its desk, and whoever needs you goes to your door, in the same moment. The bubbles hold small pictures and
+  mean nothing, and what the machines sell is made up.
 - **Small habits mean nothing:** ears twitch, tails flick, a cat stretches after ten minutes of work or more once that work is
   over, and those at their desks look to the door when somebody knocks. A working cat keeps typing through all of it.
 - **Click a cat** or its desk for its card. By keyboard: Tab to the cats, arrow keys from one to the next, Enter to open,
@@ -32,12 +36,12 @@ What the [README](../README.md) leaves out: every mark in the room, the tall vie
   short rising trill for answered, a purr for done, a small falling mew for failed. Nothing else makes a sound, and several at
   once make one. The sample run sounds too. After a reload the browser stays silent until your first click on the page, and
   the switch says so.
-- **Tour** shows the room in nine steps, on the sample run. **Connect** shows what is connected.
+- **Tour** shows the room in ten steps, on the sample run. **Connect** shows what is connected.
 
 ### The tall view
 
 In a window that is clearly higher than it is wide (narrower than 3 to 4, so at 9:16 too) the room becomes a hall: your door
-and the queue in the lower third, one team behind the other above it. `?tall` shows it in any window, as a 9:16 strip on the left.
+and the queue in the lower third, one team behind the other above it, and the pantry at the far end. `?tall` shows it in any window, as a 9:16 strip on the left.
 
 - **What a clip covers stays free of words:** the top 10 %, the bottom 20 % and the right 13 %. Only floor and wall are
   there. `SAMPLE`, `LIVE` or `DISCONNECTED` is in the frame at all times, with every sheet open.
@@ -136,6 +140,7 @@ marks as coming from another site gets no answer beyond the page's files, also w
 | Red cross on the laptop, smoke, a shocked cat, a red card | Failed |
 | Laptop shut, cat asleep on it, `done` | Done |
 | Small grey light, dark laptop, a cat looking about | Idle: its turn has ended and it can take another prompt |
+| A cat in the pantry | The same, for half a minute or longer. A lead's rug keeps its name, with the grey ring. Nobody who works, waits, has failed or is done stays there |
 | A cat comes in or leaves by the staff door | A session has appeared, or its desk has been cleared |
 | The card of a cat | The session's name, tool, lead or whose helper, state, and times from the engine. For a waiting cat the clock of its ticket and `Answer in Claude` or `Answer in Codex` |
 | A row of the staff list | The same, in short. On the right: the wait clock of a waiting cat, how long ago it was done or failed, else its last activity |
@@ -148,7 +153,7 @@ marks as coming from another site gets no answer beyond the page's files, also w
 State colours and marks are the ones the engine uses. The five bright colours always mean a state. Helpers' names show
 when you go closer to a team; the leads' and those at your door always show.
 
-**Decoration, meaning nothing:** the plant, the card drawers, the lettering on the wall, windows, mugs, the worn
+**Decoration, meaning nothing:** the bubbles in the pantry, who talks to whom there and who stands at a machine, the plant, the card drawers, the lettering on the wall, windows, mugs, the worn
 boards, the big empty chair in your office. The wall clock tells the computer's real time. Blinking, looking about, washing, tail movements and the front
 cat tapping at the door are resting movements. How fast a cat types says nothing about how much is being done.
 
@@ -160,20 +165,25 @@ cat tapping at the door are resting movements. How fast a cat types says nothing
 | Desks in a team | The lead and 8 more. The lead's name then says `+N not shown` |
 | Order when there are too many | Teams: waiting, working, failed, done, idle. Desks: waiting, failed, working, done, idle, then the latest |
 | Cats at your door | 8, then `+N more`. A waiting session comes to the door even if it has no desk here |
+| Cats in the pantry | 6, after 30 quiet seconds. Those already there stay, then come those with a desk |
 | A done desk is cleared after | 3 minutes |
 | A failed or idle desk is cleared after | 10 minutes without a sign of life |
 | Sessions passed on to the page | 2000, those that wait or work first |
 | Live pages at once | 50 in all, but only five or six in one browser: each holds a connection, and browsers make six to one address |
 | Looks of a project | 36: twelve pairs of colours, each with three rugs. Two projects can share one |
 | Cat CCTV | At most twelve pictures a second, none while nobody waits |
-| Sample run | 92 seconds, 17 cats, 4 teams, up to 3 at the door. Two Codex helpers under Claude leads, and one team all in Codex. Its desks are cleared sooner: done after 15 s, failed after 26 s |
+| Sample run | 116 seconds, 20 cats, 4 teams, up to 3 at the door and 5 in the pantry. Two Codex helpers under Claude leads, and one team all in Codex. Its desks are cleared sooner: done after 15 s, failed after 26 s |
 
 These are at the top of `public/model.js`, `public/sample.js` and `server.mjs`.
 
 ## Why it is like this
 
 - **Idle** has its own look (above), because most real sessions are idle.
-- **A quiet lead still sits at its desk** while any of its helpers is shown. So does a quiet helper between the lead and a
+- **An idle cat goes to the pantry only after a while.** The engine calls a session idle when its turn is over, never between two
+  tools. Half a minute more and a quick next prompt still finds the cat at its desk.
+- **The pantry is out of the way:** a side room on the right, or in the tall view the strip behind the last team. So it covers neither your
+  door, a ticket nor a desk. Every place in it opens to a free lane, so a full pantry holds nobody up, and the way to your door is about as long as from a desk.
+- **A quiet lead keeps its desk** while any of its helpers is shown. So does a quiet helper between the lead and a
   helper that is shown, so that no line of report has a gap.
 - **Workflows are not cats.** The engine calls them a grouping, not an agent. Their agents report to whoever started them.
 - **On opening the live page everyone is already seated.** Only sessions that appear afterwards walk in, one after the other.

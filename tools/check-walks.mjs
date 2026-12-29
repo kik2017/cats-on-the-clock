@@ -5,13 +5,13 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { Office, WIDE, TALL } from './headless.mjs';
 import { arrange, LIMITS, bundles } from '../public/model.js';
-import { sampleState, LENGTH, KEEP } from '../public/sample.js';
+import { sampleState, LENGTH, KEEP, REST } from '../public/sample.js';
 import { GINGER } from '../public/theme.js';
 
 const STEP = 1 / 30;
 const BODY = 0.72;      // a cat of size 1 is about this wide. The middles of two cats may never be nearer than that
 export function measure(office, seen) {
-  const floor = [...office.cats.values(), ...office.leaving].filter(a => a.phase === 'walk' || (a.phase === 'there' && a.at.kind === 'queue'));
+  const floor = [...office.cats.values(), ...office.leaving].filter(a => a.phase === 'walk' || (a.phase === 'there' && ['queue', 'pantry', 'machine'].includes(a.at.kind)));
   for (const [i, a] of floor.entries()) {
     for (const b of floor.slice(i + 1)) { const d = Math.hypot(a.x - b.x, a.z - b.z) / (a.cat.size + b.cat.size) * 2; if (d < seen.near) { seen.near = d; seen.who = [a.node.name, a.phase, a.at?.key, b.node.name, b.phase, b.at?.key, office.t.toFixed(1)].join(' '); } }
     // a desk that is put down where a cat is just walking: it has a second to step out of the way
@@ -26,7 +26,7 @@ function step(office, seen) { const from = performance.now(); office.update(STEP
 export function sampleWalk(laps = 2, plan = WIDE) {
   const office = new Office(false, plan), seen = { near: 9, cats: 0 }; office.minRows = plan.back.length; office.settled = true;
   for (let lap = 0; lap < laps; lap++) for (let t = 0, n = 0; t < LENGTH; t += STEP, n++) {
-    if (n % 3 === 0) { const s = sampleState(t, 1e12 + lap * LENGTH * 1000, lap); office.show(arrange(s, s.now, new Set(office.desks.keys()), { ...LIMITS, keep: KEEP })); }
+    if (n % 3 === 0) { const s = sampleState(t, 1e12 + lap * LENGTH * 1000, lap); office.show(arrange(s, s.now, new Set(office.desks.keys()), { ...LIMITS, keep: KEEP, rest: REST }, new Set(office.pantry.keys()))); }
     step(office, seen); seen.cats = Math.max(seen.cats, office.cats.size);
   }
   return seen;
@@ -113,7 +113,7 @@ function roles() {
 // Reduced motion: whatever happens, nobody is ever on the way
 function atOnce() {
   let n = 0; for (const plan of [WIDE, TALL]) { const office = new Office(true, plan); for (let t = 0; t < LENGTH; t += 0.5) {
-    const s = sampleState(t, 0); office.show(arrange(s, s.now, new Set(office.desks.keys()), { ...LIMITS, keep: KEEP })); office.update(STEP, null); assert(!office.leaving.length && !office.fading.length);
+    const s = sampleState(t, 0); office.show(arrange(s, s.now, new Set(office.desks.keys()), { ...LIMITS, keep: KEEP, rest: REST }, new Set(office.pantry.keys()))); office.update(STEP, null); assert(!office.leaving.length && !office.fading.length);
     for (const [id, a] of office.cats) { const g = office.goalOf(id, a); assert.equal(a.phase, 'there', `${a.node.name} is on its way with reduced motion`); assert(Math.hypot(a.x - g.x, a.z - g.z) < 1e-6); n++; } } }
   return n;
 }
@@ -135,7 +135,7 @@ function habits() {
   const office = new Office(); office.long = 40; const seen = { looked: 0, stretched: new Set(), papers: 0 }, turned = new Map();
   let last = '';
   for (let t = 0; t < LENGTH; t += 1 / 30) {
-    const s = sampleState(t, 0), key = JSON.stringify(s.nodes); if (key !== last) { last = key; office.show(arrange(s, s.now, new Set(office.desks.keys()), { ...LIMITS, keep: KEEP })); }
+    const s = sampleState(t, 0), key = JSON.stringify(s.nodes); if (key !== last) { last = key; office.show(arrange(s, s.now, new Set(office.desks.keys()), { ...LIMITS, keep: KEEP, rest: REST }, new Set(office.pantry.keys()))); }
     office.update(1 / 30);
     for (const [id, a] of office.cats) {
       const d = office.desks.get(id); if (d) { assert.equal(d.desk.bundles, bundles(a.node.tokens)); assert.equal(d.desk.paper.visible, d.desk.bundles > 0); seen.papers = Math.max(seen.papers, d.desk.bundles); }
@@ -162,10 +162,95 @@ function shutOut(plan) {
   return out;
 }
 
-export function walks(ok) {
-  const fine = (s, name) => {
-    assert(s.near >= BODY, `${name}: ${s.near.toFixed(2)} apart: ${s.who}`); assert(!s.furniture, `${name}: in the furniture: ${s.furniture?.[0]}`); assert.equal(s.late, 0, `${name}: somebody never arrived`);
-  };
+// The pantry. A cat in it is idle and nothing else: at every step of every case below, a cat that stands there, or is on its way
+// there, must be idle; one whose session works, waits, fails or ends may only be there for the moment it takes to get up.
+const inPantry = a => ['pantry', 'machine'].includes(a.at?.kind) || (a.phase === 'walk' && /^(pantry|machine)/.test(a.track.key));
+function onlyIdle(office, seen) {
+  let n = 0;
+  for (const [id, a] of office.cats) {
+    if (!inPantry(a)) { a.overstays = 0; continue; }
+    if (a.at) n++;
+    if (a.status === 'idle') a.overstays = 0; else { a.overstays = (a.overstays ?? 0) + STEP; seen.over = Math.max(seen.over ?? 0, a.overstays); assert(!['chat', 'choose'].includes(a.mode), a.node.name + ' chats and is ' + a.status); }
+    assert(a.status !== 'waiting' || office.queue.includes(id));
+  }
+  assert(n <= LIMITS.pantry && office.pantry.size <= LIMITS.pantry, n + ' in the pantry'); assert.equal(new Set(office.pantry.values()).size, office.pantry.size, 'two have one place');
+  for (const id of office.pantry.keys()) assert.equal(office.cats.get(id).status, 'idle'); seen.most = Math.max(seen.most ?? 0, n);
+}
+// Six leads, the largest cats, stand in a full pantry, one of them perhaps at a machine. Any of them has to be able to go at once:
+// it is on its way after a tenth of a second, whoever sits around it, and the time to the door is that of the walk alone.
+function mayGo(plan, limit) {
+  const out = { near: 9, slowest: 0, fromDesk: 0 }, now = 1e12, ids = ['A', 'B', 'C', 'D', 'E', 'F'];
+  for (const to of ['waiting', 'working', 'failed', 'done']) for (const machine of [false, true]) for (let k = 0; k < 6; k++) {
+    const office = new Office(false, plan), status = new Map(ids.map(i => [i, 'idle'])), show = () => office.show(arrange({ nodes: ids.map(id => ({ id, parent: null, kind: 'session', app: 'claude', name: id, status: status.get(id), tool: null, startedAt: 1, endedAt: null, lastEventAt: now - 60e3, waitingSince: status.get(id) === 'waiting' ? now : null })) }, now, new Set(office.desks.keys()), LIMITS, new Set(office.pantry.keys())));
+    const run = (s, until) => { for (let t = 0; t < s; t += STEP) { office.update(STEP, null); measure(office, out); onlyIdle(office, out); if (until?.()) return t; } return s; };
+    show(); office.hungry = machine ? 0 : 1e9; run(1, machine ? () => [...office.cats.values()].some(a => a.at?.kind === 'machine') : null); if (machine) run(15, () => [...office.cats.values()].some(a => a.at?.kind === 'machine'));
+    assert.equal(office.pantry.size, 6); assert.equal([...office.cats.values()].some(a => a.at?.kind === 'machine'), machine, 'nobody at a machine');
+    const a = office.cats.get(ids[k]), had = office.desks.has(ids[k]); status.set(ids[k], to); show(); run(0.1); assert.notEqual(a.phase, 'there', `${plan.name}: ${to}, place ${k}${machine ? ', one at a machine' : ''}: shut in`);
+    if (to === 'waiting') { const s = run(30, () => a.phase === 'there' && a.at.kind === 'queue'); out.slowest = Math.max(out.slowest, s); assert(s < limit, `${plan.name}: place ${k} takes ${s.toFixed(1)} s to the door`); }
+    else { run(20); if (had) { assert.equal(a.phase, 'there'); assert.match(a.at.key, to === 'done' ? /^top/ : /^seat/, to + ' and not at its desk'); } }
+  }
+  return out;
+}
+// how long the same walk takes from the desks, for comparison
+function fromDesks(plan) {
+  let worst = 0;
+  for (const id of ['A', 'B', 'C', 'D']) { const office = new Office(false, plan), show = w => office.show(arrange({ nodes: ['A', 'B', 'C', 'D'].map(i => ({ id: i, parent: null, kind: 'session', app: 'claude', name: i, status: i === w ? 'waiting' : 'working', startedAt: 1, lastEventAt: 1e12, waitingSince: i === w ? 1e12 : null })) }, 1e12, new Set(office.desks.keys())));
+    show(); office.update(STEP, null); show(id); let t = 0; for (; t < 30 && office.cats.get(id).at?.kind !== 'queue'; t += STEP) office.update(STEP, null); worst = Math.max(worst, t); }
+  return worst;
+}
+// A day of many idle sessions: they go to rest, come back, wait, end, get helpers, and there are more of them than the pantry holds
+function idleDay(plan, seed, minutes) {
+  const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647, office = new Office(false, plan), seen = { near: 9, trips: 0, bubbles: 0, walked: 0 }; let now = 1e12, k = 0;
+  const fresh = parent => ({ id: 's' + ++k, parent, kind: 'session', app: 'claude', name: 's' + k, status: 'working', tool: null, startedAt: now, endedAt: null, lastEventAt: now, waitingSince: null, tokens: 5 });
+  let list = Array.from({ length: 9 }, () => fresh(null)); list.push(...list.slice(0, 5).map(l => fresh(l.id)));
+  const show = () => office.show(arrange({ nodes: list }, now, new Set(office.desks.keys()), { ...LIMITS, rest: 5e3, keep: { ...LIMITS.keep, idle: 90e3 } }, new Set(office.pantry.keys())));
+  show();
+  for (let t = 0, n = 0; t < minutes * 60; t += STEP, n++) {
+    now += STEP * 1000;
+    if (t < minutes * 60 - 60 && r() < STEP * 0.35) {
+      const i = Math.floor(r() * list.length), q = r(), to = list[i].status === 'waiting' ? 'working' : q < 0.6 ? 'idle' : q < 0.75 ? 'waiting' : q < 0.9 ? 'working' : q < 0.95 ? 'failed' : 'done';
+      list[i] = to === 'done' && !list[i].parent && r() < 0.5 ? fresh(null) : { ...list[i], status: to, lastEventAt: now, waitingSince: to === 'waiting' ? now : null, endedAt: to === 'done' || to === 'failed' ? now : null }; show();
+    } else if (n % 30 === 0) show();
+    const trips = office.trips; office.update(STEP, null); measure(office, seen); onlyIdle(office, seen); seen.trips += office.trips - trips;
+    for (const s of office.talk) if (s.visible) { seen.bubbles++; assert([...office.cats.values()].some(a => a.at?.kind === 'pantry' && a.status === 'idle' && Math.hypot(a.x - s.position.x, a.z - s.position.z) < 1e-6), 'a bubble over nobody'); }
+  }
+  for (let t = 0; office.busy && t < 40; t += STEP) { office.update(STEP, null); measure(office, seen); }      // one may be on its way to a machine or back
+  return Object.assign(seen, { office });
+}
+function pantries(ok) {
+  for (const plan of [WIDE, TALL]) {
+    const desks = fromDesks(plan), g = mayGo(plan, desks + 2.5); assert(g.near >= BODY, `${plan.name} pantry: ${g.near.toFixed(2)} apart: ${g.who}`); assert(!g.furniture, g.furniture?.[0]); assert((g.over ?? 0) <= 0.1, 'somebody who is not idle stays in the pantry');
+    ok(`${plan.name} plan, the pantry full with ${LIMITS.pantry} leads: whoever is called is on its way in a tenth of a second from every place, 48 cases; at your door after ${g.slowest.toFixed(1)} s at most (from a desk ${desks.toFixed(1)} s)`);
+    // from live to the sample the room's clock goes back to nothing: they still go to the machines
+    { const o = new Office(false, plan), two = ['A', 'B'].map(id => ({ id, parent: null, kind: 'session', app: 'claude', name: id, status: 'idle', startedAt: 1, lastEventAt: 1 })); o.t = 5000; o.clear(); o.t = 0; o.show(arrange({ nodes: two }, 1e5)); for (let t = 0; t < 30; t += STEP) o.update(STEP, null); assert(o.trips >= 1, 'nobody goes to a machine after the clock was set back'); }
+    const days = [3, 8, 21].map(s => idleDay(plan, s, 5)); for (const d of days) { fine(d, plan.name + ' day of idle sessions'); assert.equal(d.most, LIMITS.pantry); assert(d.trips > 5 && d.bubbles > 500, JSON.stringify([d.trips, d.bubbles])); }
+    ok(`${plan.name} plan, three days of many idle sessions: never more than ${LIMITS.pantry} in the pantry, none that works, waits, has failed or is done, for longer than ${Math.max(...days.map(d => d.over ?? 0)).toFixed(2)} s; a bubble only over one who talks to another`);
+  }
+}
+// Nothing of the pantry stands between the camera and anything that says something: your door with its sign, every place in the
+// queue with its ticket, every desk with its cat and name. Seen from every side the office looks from by itself.
+async function outOfTheWay(plan) {
+  const THREE = await import('three'), office = new Office(false, plan), ray = new THREE.Raycaster(), views = plan === WIDE ? [[0.16, 0.62], [0.05, 0.96], [0.12, 0.40], [0.3, 0.40], [0.16, 0.56], [0.22, 0.56], [0.3, 0.56]] : [...[0.50, 0.56, 0.62, 0.68, 0.74, 0.80, 0.86].map(e => [0.02, e]), [0.08, 0.46], [0.05, 0.56], [0.10, 0.60]]; let n = 0;
+  office.minRows = plan.back.length; office.room.setRows(plan.back.length); office.room.back = office.room.want; office.room.place(); office.object.updateMatrixWorld(true);
+  const points = [['YOU', -8.0, 2.65, 6.3], ['YOU', -6.75, 2.65, 5.9], ['your door', -7.35, 1, 6.1], ...Array.from({ length: 8 }, (_, i) => plan.spot(i)).flatMap(s => [['a place in the queue', s.x, 0.3, s.z], ['a ticket', s.x, 1.9, s.z]]), ...plan.slots.flatMap(s => [['a lead', s.x, 1.2, s.z - 2.6], ['its name', s.x, 2.1, s.z - 2.6], ...[-3.22, -1.36, 1.36, 3.22].flatMap(x => [0.32, 2.72].map(z => ['a helper', s.x + x, 0.9, s.z + z - 0.6]))])];
+  for (const [az, el] of views) for (const [what, x, y, z] of points) { ray.set(new THREE.Vector3(x, y, z), new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el))); const hit = ray.intersectObject(office.room.nook, true); assert.equal(hit.length, 0, `${plan.name}: the pantry covers ${what} at ${x.toFixed(1)}, ${z.toFixed(1)}, seen from ${az}, ${el}`); n++; }
+  ray.set(new THREE.Vector3(office.nook.machines[0].x, 1, office.nook.z0 + 0.3), new THREE.Vector3(0, 0, 1)); assert(ray.intersectObject(office.room.nook, true).length, 'the check sees no machine');
+  return n;
+}
+// The bubbles are pictures: painted with lines and shapes, never with letters
+async function wordless() {
+  const was = document.createElement, used = []; let canvases = 0;
+  const pen = new Proxy({}, { get: (_, k) => (k === Symbol.toPrimitive ? undefined : (...a) => { used.push(String(k)); return pen; }), set: () => true });
+  document.createElement = () => (canvases++, { getContext: () => pen, width: 0, height: 0 });
+  try { const { bubble, TALKS } = await import('../public/shapes.js?talk'); canvases = 0; used.length = 0; for (let i = 0; i < TALKS; i++) { const from = used.length; bubble(i); assert(used.length > from + 8, 'an empty bubble'); } assert.equal(canvases, TALKS); assert(!used.some(k => /text|image/i.test(k)), 'letters in a bubble: ' + used.filter(k => /text|image/i.test(k))); return TALKS; } finally { document.createElement = was; }
+}
+const fine = (s, name) => {
+  assert(s.near >= BODY, `${name}: ${s.near.toFixed(2)} apart: ${s.who}`); assert(!s.furniture, `${name}: in the furniture: ${s.furniture?.[0]}`); assert.equal(s.late, 0, `${name}: somebody never arrived`);
+};
+
+export async function walks(ok) {
+  const [a, b] = [await outOfTheWay(WIDE), await outOfTheWay(TALL)]; ok(`the pantry covers neither YOU, a ticket, a place in the queue, a desk nor a lead's name: ${a + b} lines of sight in both plans`); ok(`${await wordless()} pictures in the bubbles, painted without one letter`);
+  pantries(ok);
   for (const plan of [WIDE, TALL]) {
     const sample = sampleWalk(2, plan); fine(sample, plan.name + ' sample');
     ok(`${plan.name} plan, the sample run twice: no cat ever in another, in a desk or in the plant (never nearer than ${sample.near.toFixed(2)}, a cat is ${BODY} wide)`);
@@ -187,4 +272,4 @@ export function walks(ok) {
   const h = habits(); ok(`habits: a working cat types all through, also when it looks to the door; a stretch comes only after the work is over (${h.stretched.size} in the sample run), and paper stands where there is a figure`);
   turnsBack(); ok('a clear gap between the places at your door; a cat that is answered on its way there turns back at once');
 }
-if (process.argv[1] === fileURLToPath(import.meta.url)) walks(t => console.log('ok  ' + t));
+if (process.argv[1] === fileURLToPath(import.meta.url)) await walks(t => console.log('ok  ' + t));

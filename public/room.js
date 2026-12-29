@@ -1,7 +1,7 @@
 // The room: a small old public office. Plaster walls with a painted lower half, oak, petrol paint, and in the
 // foreground the one door everybody has to queue at: yours. Few things stand about, on purpose.
 import * as THREE from 'three';
-import { part, mesh, box, soft, ball, rod, cone, canvasTexture, contactShadow, seeded } from './shapes.js';
+import { part, mesh, merge, box, soft, ball, rod, cone, canvasTexture, contactShadow, seeded } from './shapes.js';
 import { PAINT } from './theme.js';
 
 export const DOOR = { x: -7.35, z: 6.0, yaw: 0.35 };             // your door, turned a little towards the queue
@@ -13,16 +13,27 @@ const along0 = (i, step = STEP) => (i === 0
   : { x: DOOR.x + n.x * 1.12 + 0.12 + i * step, z: LANE + STAGGER[i], yaw: (i === 1 ? -1.3 : -0.92) + LEAN[i] });
 // Two plans of the same room. Wide: the teams two by two. Tall, for a picture that is higher than it is wide: a hall
 // with one team behind the other and an aisle beside them, from the staff door down to yours; the queue turns up the aisle.
+// pantry: where idle cats stand about, with z counted from its own back wall (pantryOf puts it into the room). In the wide plan it is a side
+// room to the right, behind nobody and in front of nobody; in the tall one, where there is no width to spare, the strip behind the last team.
+// Its places lie in two loose arcs of three, open to a lane, so that whoever has to go can go, however full it is.
 // row: so many cats wait in a line along the front, step apart; the rest up the aisle. x0, x1, front: the floor. floor: how far the boards go on in front, for the eye only. back: the back wall for 1, 2, ... rows
 // of teams. slots: the places for teams. door: the staff door. more: where "+3 more" stands when the queue is longer.
 export const SIGN = 'DEPARTMENT OF CAT AFFAIRS';
 export const WIDE = { name: 'wide', x0: -9.7, x1: 9.7, front: 8.7, floor: 8.7, wall: 2.9, back: [-4.2, -10.95], door: 0, spot: i => along0(i), step: STEP, row: 8, more: { x: 8.75, z: 7.35 },
   slots: [{ x: -4.6, z: 0, row: 1 }, { x: 4.6, z: 0, row: 1 }, { x: -4.6, z: -6.75, row: 2 }, { x: 4.6, z: -6.75, row: 2 }],
-  windows: [-7.9, -6.75, -5.6, -4.45, -3.3], clock: 0, sign: { x: 4.2, w: 5.6 }, drawers: 7.95, plant: { x: 8.95, z: 4.7 } };
-export const TALL = { name: 'tall', x0: -9.7, x1: 1.95, front: 8.7, floor: 15, wall: 2.9, back: [-4.2, -10.95, -17.7, -24.45], door: 0.55,
+  windows: [-7.9, -6.75, -5.6, -4.45, -3.3], clock: 0, sign: { x: 4.2, w: 5.6 }, drawers: 7.95, plant: { x: 9.0, z: 7.95 },
+  pantry: { side: true, z: -1.7, x0: 9.7, x1: 13.7, depth: 6.9, arcs: [[11.7, 3.0], [11.7, 6.0]], machines: [11.0, 12.5], sign: 11.75, bin: 13.35 } };
+export const TALL = { name: 'tall', x0: -9.7, x1: 1.95, front: 8.7, floor: 15, wall: 2.9, back: [-7.7, -14.45, -21.2, -27.95], door: 0.55,
   spot: i => (i < 4 ? along0(i, 2.25) : { x: 1.2 + STAGGER[i], z: LANE - 2.3 * (i - 3), yaw: -0.5 + LEAN[i] }), step: 2.25, row: 4, more: { x: 1.2, z: -3.3 },
   slots: [0, 1, 2, 3].map(i => ({ x: -4.6, z: -6.75 * i, row: i + 1 })),
-  windows: [-7.9, -6.75, -5.6], clock: -4.5, sign: { x: -1.75, w: 4.4 }, drawers: -2.0, plant: { x: -9.05, z: 3.0 } };
+  windows: [-5.55], clock: -4.5, sign: { x: -1.75, w: 4.4 }, drawers: -2.0, plant: { x: -9.05, z: 3.0 },
+  pantry: { x0: -9.7, x1: -0.15, depth: 3.75, arcs: [[-7.6, 2.75], [-2.05, 2.75]], machines: [-8.45, -6.95], sign: -7.7, bin: -9.35 } };
+// Everything in the pantry as places of the room. seats: by arc, the middle one first; machines: where a cat stands in front of each
+const ARC = [{ x: 0, z: 0, yaw: 0 }, { x: -1.32, z: 0.42, yaw: 1.05 }, { x: 1.32, z: 0.42, yaw: -1.05 }];
+export function pantryOf(plan, back) {
+  const p = plan.pantry, z = p.z ?? back;
+  return { ...p, z0: z, z1: z + p.depth, seats: p.arcs.flatMap(([x, at], arc) => ARC.map(s => ({ arc, x: x + s.x, z: z + at + s.z, yaw: s.yaw }))), machines: p.machines.map(x => ({ x, z: z + 1.52, yaw: Math.PI })) };
+}
 export const queueSpot = WIDE.spot;
 const FONT = 'Bahnschrift, "DIN Alternate", "Gill Sans", system-ui, sans-serif';
 
@@ -63,6 +74,32 @@ function doorway(width, height, { leaf, frame, inside, thick = 0.14, panes = fal
     part(ball(0.06, 1), '#D8B35E', [width - 0.13, height * 0.46, 0.085]), part(rod(0.05, 0.05, 0.02, 12), '#D8B35E', [width - 0.13, height * 0.46, 0.045], [Math.PI / 2, 0, 0]),
   ]));
   return { object: o, hinge, open: 0, beyond };
+}
+
+// A machine with things a cat would want, all of them made up. It stands with its back at z = 0; its light is a plain warm white,
+// as no colour of a state may glow here. All that is not light is one shape.
+function machine(x, kind, out, light) {
+  const c = kind === 'snacks' ? PAINT.snacks : PAINT.drinks, W = 1.28, H = 1.98, D = 0.72, F = 0.1 + D, put = (g, colour, at, turn, size) => out.push(part(g, colour, [x + at[0], at[1], at[2]], turn, size));
+  put(soft(W, H, D, 0.05), c, [0, H / 2 + 0.05, 0.1 + D / 2]); put(box(W - 0.12, 0.1, D - 0.1), PAINT.petrolDeep, [0, 0.05, 0.1 + D / 2]);
+  put(box(0.94, 1.2, 0.03), PAINT.petrolDeep, [-0.1, 0.98, F]); light.push(part(new THREE.PlaneGeometry(0.86, 1.12), '#FFF3D6', [x - 0.1, 0.98, F + 0.018]));
+  // what it is for, over the glass: a fish, or a mug with a paw's print
+  light.push(part(new THREE.PlaneGeometry(1.1, 0.25), '#FFF3D6', [x, 1.79, F + 0.004]));
+  if (kind === 'snacks') { put(ball(1, 1), c, [-0.04, 1.79, F + 0.01], [0, 0, 0], [0.19, 0.075, 0.02]); put(cone(0.09, 0.13, 3), c, [0.19, 1.79, F + 0.01], [0, 0, Math.PI / 2], [1, 1, 0.2]); put(ball(0.016, 1), PAINT.paper, [-0.14, 1.80, F + 0.03]); }
+  else { put(box(0.2, 0.17, 0.02), c, [-0.02, 1.785, F + 0.01]); put(new THREE.TorusGeometry(0.05, 0.016, 6, 12), c, [0.1, 1.79, F + 0.01]); put(ball(0.035, 1), PAINT.paper, [-0.02, 1.765, F + 0.02], [0, 0, 0], [1.2, 0.9, 0.4]); for (const k of [-1, 0, 1]) put(ball(0.015, 1), PAINT.paper, [-0.02 + k * 0.04, 1.82 - Math.abs(k) * 0.012, F + 0.025]); }
+  // four shelves
+  for (let j = 0; j < 4; j++) { const y = 0.47 + j * 0.28; put(box(0.88, 0.02, 0.1), PAINT.petrol, [-0.1, y, F + 0.05]);
+    for (let i = 0; i < 4; i++) { const at = -0.42 + i * 0.213, z = F + 0.06, tone = (kind === 'snacks' ? ['#D98A4A', '#7E9BB5', '#C9A15A', '#B77F9A'] : ['#C98B5A', '#7FA8A0', '#E4DCC8', '#8C7BA6'])[(i + j) % 4];
+      if (kind === 'snacks') {
+        if (j === 3) { put(ball(1, 1), tone, [at, y + 0.08, z], [0, 0, 0], [0.075, 0.04, 0.025]); put(cone(0.04, 0.06, 3), tone, [at + 0.08, y + 0.08, z], [0, 0, Math.PI / 2], [1, 1, 0.5]); }      // a dried fish
+        else if (j === 2) { put(rod(0.07, 0.07, 0.07, 12), tone, [at, y + 0.045, z]); put(rod(0.055, 0.055, 0.008, 12), PAINT.paper, [at, y + 0.084, z]); }      // a tin
+        else if (j === 1) { put(ball(1, 1), tone, [at, y + 0.055, z], [0, 0, 0], [0.075, 0.045, 0.04]); for (const s of [-1, 1]) put(ball(0.02, 1), tone, [at - 0.045, y + 0.1, z + s * 0.02]); put(box(0.07, 0.01, 0.01), tone, [at + 0.09, y + 0.05, z]); }      // a sugar mouse
+        else { put(soft(0.13, 0.17, 0.05, 0.02), tone, [at, y + 0.095, z]); put(ball(1, 0), PAINT.paper, [at, y + 0.095, z + 0.03], [0, 0, 0], [0.04, 0.025, 0.008]); }      // a bag of crunchies
+      } else if (j === 0 || j === 3) { put(box(0.11, 0.13, 0.08), tone, [at, y + 0.075, z]); put(cone(0.078, 0.06, 4), PAINT.paper, [at, y + 0.165, z], [0, Math.PI / 4, 0]); }      // a carton of milk
+      else { put(rod(0.045, 0.05, 0.13, 10), tone, [at, y + 0.075, z]); put(rod(0.018, 0.035, 0.05, 8), tone, [at, y + 0.165, z]); put(rod(0.02, 0.02, 0.018, 8), PAINT.petrolDeep, [at, y + 0.195, z]); }      // a bottle
+    } }
+  // buttons, a slot, and the flap where it comes out
+  put(box(0.15, 0.3, 0.02), PAINT.petrolDeep, [0.5, 1.2, F]); for (let k = 0; k < 6; k++) put(ball(0.02, 0), PAINT.paper, [0.47 + (k % 2) * 0.06, 1.28 - Math.floor(k / 2) * 0.075, F + 0.015]);
+  put(box(0.04, 0.1, 0.02), '#D8B35E', [0.5, 0.95, F]); put(box(0.7, 0.16, 0.03), PAINT.petrolDeep, [-0.1, 0.22, F]);
 }
 
 // your office from outside: a front with the door in it and YOU over it. The room has it, and so has Cat CCTV
@@ -137,6 +174,21 @@ export class Room {
     this.runner = mesh([part(box(1, 0.022, 1.5), PAINT.runnerEdge, [0.5, 0.011, 0]), part(box(1, 0.026, 1.3), PAINT.runner, [0.5, 0.013, 0])], { cast: false }); this.runner.position.set(queueSpot(0).x - 1.0, 0, LANE); o.add(this.runner);
     this.runEnd = mesh([part(box(0.1, 0.024, 1.5), PAINT.runnerEdge, [0, 0.0145, 0])], { cast: false }); o.add(this.runEnd);
 
+    // the pantry: tiles on the floor, two machines, a bin and its name on the wall; as a side room it has a floor and a wall of its own
+    const P = plan.pantry, nook = this.nook = new THREE.Group(), things = [], light = [], pw = P.x1 - P.x0, mid = (P.x0 + P.x1) / 2; o.add(nook);
+    const tiles = canvasTexture(256, 256, (g, s) => { g.fillStyle = PAINT.tile; g.fillRect(0, 0, s, s); g.fillStyle = PAINT.tileDark; for (const [x, y] of [[0, 0], [1, 1]]) g.fillRect(x * s / 2, y * s / 2, s / 2, s / 2); g.strokeStyle = 'rgba(60,60,50,.18)'; g.lineWidth = 3; for (const k of [0, 0.5, 1]) { g.beginPath(); g.moveTo(k * s, 0); g.lineTo(k * s, s); g.moveTo(0, k * s); g.lineTo(s, k * s); g.stroke(); } });
+    tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.repeat.set(pw / 1.3, P.depth / 1.3);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(pw, P.depth).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tiles })); ground.position.set(mid, 0.008, P.depth / 2); ground.receiveShadow = true; ground.userData.own = true; nook.add(ground);
+    if (P.side) {
+      nook.add(mesh([part(box(pw, 0.32, P.depth + 0.2), PAINT.petrol, [mid + 0.18, -0.177, P.depth / 2 - 0.05])]));
+      things.push(part(box(pw + 0.1, HALF, 0.2), PAINT.dado, [mid + 0.05, HALF / 2, -0.1]), part(box(pw + 0.1, H - HALF, 0.2), PAINT.wall, [mid + 0.05, (H + HALF) / 2, -0.1]), part(box(pw + 0.1, 0.055, 0.25), PAINT.petrol, [mid + 0.05, HALF, -0.095]), part(box(pw + 0.1, 0.13, 0.25), PAINT.petrol, [mid + 0.05, 0.065, -0.095]), part(box(pw + 0.1, 0.05, 0.22), PAINT.petrol, [mid + 0.05, H + 0.025, -0.1]));
+    } else things.push(part(box(0.07, 0.012, P.depth), PAINT.oakDeep, [P.x1, 0.006, P.depth / 2]), part(box(pw, 0.012, 0.07), PAINT.oakDeep, [mid, 0.006, P.depth]));
+    machine(P.machines[0], 'snacks', things, light); machine(P.machines[1], 'drinks', things, light);
+    things.push(part(rod(0.17, 0.14, 0.5, 12), PAINT.petrol, [P.bin, 0.25, 0.32]), part(rod(0.18, 0.18, 0.04, 12), PAINT.petrolDeep, [P.bin, 0.52, 0.32]));
+    this.nookWall = new THREE.Group(); nook.add(this.nookWall); this.nookWall.add(mesh(things), new THREE.Mesh(merge(light), new THREE.MeshBasicMaterial({ vertexColors: true })));
+    for (const x of P.machines) { const s = contactShadow(1.9, 1.5); s.position.set(x, 0.021, 0.55); nook.add(s); }
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), letters('PANTRY', 1.9, 0.36, { ink: PAINT.petrol, size: 0.86, spacing: 0.10 })); plate.position.set(P.sign, 2.42, 0.012); plate.userData.own = true; this.nookWall.add(plate);
+
     // one plant, a big one
     const r = seeded(4), leaves = [part(rod(0.46, 0.34, 0.62, 14), PAINT.petrol, [0, 0.31, 0]), part(rod(0.41, 0.41, 0.02, 14), '#4A3A2C', [0, 0.62, 0])];
     for (let i = 0; i < 13; i++) { const a = i * 2.4, t = 0.18 + 0.75 * i / 13, l = 1.5 - i * 0.05 + r() * 0.2; leaves.push(part(cone(0.17, l, 4), ['#57745A', '#4B6850', '#658264'][i % 3], [Math.sin(a) * Math.sin(t) * l * 0.5, 0.6 + Math.cos(t) * l * 0.5, Math.cos(a) * Math.sin(t) * l * 0.5], [t * Math.cos(a), 0, -t * Math.sin(a)], [1, 1, 0.5])); }
@@ -147,7 +199,12 @@ export class Room {
   }
   setSign(words) { const was = this.title.material; this.title.material = letters(words, this.plan.sign.w, 0.42, { ink: PAINT.petrol, size: 0.86, spacing: 0.10 }); was?.map?.dispose(); was?.dispose(); }      // painted, so it can only ever be letters
   setRows(rows) { this.want = this.plan.back[rows - 1]; }
-  obstacles() { const z = this.want, x = this.plan.drawers; return [...this.fixed, { x0: x - 1.35, x1: x + 1.35, z0: z, z1: z + 0.6 }]; }
+  get pantry() { return pantryOf(this.plan, this.want); }
+  obstacles() {
+    const z = this.want, x = this.plan.drawers, p = this.pantry, all = [...this.fixed, { x0: x - 1.35, x1: x + 1.35, z0: z, z1: z + 0.6 }, { x0: p.machines[0].x - 0.66, x1: p.machines[1].x + 0.66, z0: p.z0, z1: p.z0 + 0.84 }, { x0: p.bin - 0.18, x1: p.bin + 0.18, z0: p.z0, z1: p.z0 + 0.5 }];
+    if (p.side) all.push({ x0: p.x0 + 0.04, x1: p.x1 + 1, z0: z - 2, z1: p.z0 }, { x0: p.x0 + 0.04, x1: p.x1 + 1, z0: p.z1 + 0.04, z1: this.plan.front + 1 });      // beside the side room there is no floor
+    return all;
+  }
   place() {
     const ROOM = this.plan, z = this.back, d = ROOM.floor - z, m = (ROOM.floor + z) / 2, W = ROOM.x1 - ROOM.x0;
     this.floor.scale.z = d; this.floor.position.set((ROOM.x0 + ROOM.x1) / 2, 0, m);
@@ -155,7 +212,7 @@ export class Room {
     for (let i = 0; i < 4; i++) uv.setXY(i, (i % 2) * W / 7, i < 2 ? d / 7 : 0);
     uv.needsUpdate = true;
     this.slab.scale.set(1, 1, d + 0.2); this.slab.position.set((ROOM.x0 + ROOM.x1) / 2, -0.012, m - 0.05);
-    this.backWall.position.z = z;
+    this.backWall.position.z = z; this.nook.position.z = ROOM.pantry.z ?? z;
     this.leftPart.scale.z = d - 0.02; this.leftPart.position.z = m - 0.01;
   }
   update(dt, waiting, answered, staffBusy, camera, calm = false) {
@@ -167,7 +224,7 @@ export class Room {
     const places = Math.min(this.plan.row, waiting + 1), want = 1.75 + (places - 1) * this.plan.step;
     this.run += (want - this.run) * (calm || !this.run ? 1 : Math.min(1, dt * 2.5));
     this.runner.scale.x = this.run; this.runEnd.position.set(this.runner.position.x + this.run - 0.05, 0, LANE);
-    if (camera) { this.backWall.visible = camera.position.z > this.back - 0.2; this.leftWall.visible = camera.position.x > this.plan.x0 - 0.2; }
+    if (camera) { this.backWall.visible = camera.position.z > this.back - 0.2; this.nookWall.visible = camera.position.z > this.nook.position.z - 0.2; this.leftWall.visible = camera.position.x > this.plan.x0 - 0.2; }
     const now = new Date();
     this.hands[0].rotation.z = -(now.getHours() % 12 + now.getMinutes() / 60) * Math.PI / 6; this.hands[1].rotation.z = -now.getMinutes() * Math.PI / 30;
   }

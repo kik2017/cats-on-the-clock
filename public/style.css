@@ -15,7 +15,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; color: var(--paper); bac
 .card.far { background: rgb(255 245 222 / .62); color: var(--ink); padding: 1px 5px; font-size: 13px; font-weight: 600; }
 .card.lead { background: var(--paper); color: var(--ink); font-size: 14px; padding: 3px 9px; }
 .card.lead b { font-weight: 700; } .card.lead b + span { color: #5a6a62; }
-.card.lead.waiting svg { fill: var(--ink); }
+.card.lead.waiting svg, .card.lead.idle svg { fill: var(--ink); }
+.card.rests { background: rgb(255 245 222 / .86); color: var(--ink); padding: 1px 6px; } .card.rests b { font-weight: 600; }
 /* which tool: round and light for Claude, square and dark for Codex, wherever it stands */
 .app { display: inline-block; padding: 0 6px; border: 1px solid; font: 600 11px/1.3 Bahnschrift, "DIN Alternate", "Gill Sans", system-ui, sans-serif; vertical-align: 0.5px; }
 .app.claude { background: var(--paper); color: var(--ink); border-color: var(--ink); border-radius: 9px; }

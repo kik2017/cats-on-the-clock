@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { Connect } from '../public/connect.js';
 import { readSettings } from '../lib/settings.mjs';
 import { arrange, LIMITS, clockText, ROW, bundles, tokenText } from '../public/model.js';
-import { sampleState, LENGTH, KEEP } from '../public/sample.js';
+import { sampleState, LENGTH, KEEP, REST, HOLD } from '../public/sample.js';
 import { appTag } from '../public/theme.js';
 import { span, ago, text, clock, since } from '../public/marks.js';
 import { Ear, Sound } from '../public/sound.js';
@@ -109,13 +109,32 @@ function names() {
   assert(![...fs.readdirSync(path.join(root, 'vendor')), ...fs.readdirSync(path.join(root, 'shots'))].some(f => /dashboard/i.test(f))); ok('no file of the office has or uses the old name of the engine\'s folder');
 }
 
+// Who is in the pantry: idle sessions and nobody else, after a quiet while, and never more than it holds
+function pantry() {
+  const quiet = s => ({ lastEventAt: NOW - s * 1000 }), ids = a => a.pantry.map(n => n.id), rest = LIMITS.rest / 1000;
+  let a = see([node('A', null, 'idle', quiet(rest - 1)), node('B', null, 'idle', quiet(rest)), node('b1', 'B', 'idle', quiet(rest + 5)), ...['working', 'waiting', 'failed', 'done'].map(s => node(s, null, s, { ...quiet(120), waitingSince: s === 'waiting' ? NOW - 120e3 : null, endedAt: s === 'failed' || s === 'done' ? NOW - 120e3 : null }))]);
+  assert.deepEqual(ids(a).sort(), ['B', 'b1']); assert(rest >= 20 && rest <= 120, 'too quick, or never'); ok(`the pantry: only who is idle, a lead or a helper, and not before ${rest} quiet seconds; nobody who works, waits, has failed or is done`);
+  // who is there stays while it is idle, whatever is heard of it; at the first other state it is out of the list, in the same moment
+  const there = new Set(['A']), at = status => ids(arrange({ nodes: [node('A', null, status, { ...quiet(0), waitingSince: status === 'waiting' ? NOW : null })] }, NOW, new Set(['A']), LIMITS, there));
+  assert.deepEqual(['idle', 'working', 'waiting', 'failed', 'done'].map(s => at(s).length), [1, 0, 0, 0, 0]); assert.deepEqual(arrange({ nodes: [node('A', null, 'waiting', { waitingSince: NOW })] }, NOW, new Set(['A']), LIMITS, there).queue.map(n => n.id), ['A']);
+  // full: who is there stays, then who has a desk; the rest keep their desks. An old idle session is not brought back for it
+  const many = Array.from({ length: 11 }, (_, i) => node('I' + i, null, 'idle', quiet(60 + i))); a = arrange({ nodes: [...many, node('Old', null, 'idle', { lastEventAt: 0, startedAt: 0 })] }, NOW, new Set(['I0']), LIMITS, new Set(['I9', 'I10']));
+  assert.equal(a.pantry.length, LIMITS.pantry); assert.deepEqual(ids(a).slice(0, 2).sort(), ['I10', 'I9']); assert(ids(a).includes('I0')); assert.equal(a.teams.length, LIMITS.teams); assert(!ids(a).includes('Old'));
+  // whoever is seen there counts as seen, and the counts in the bar are what they were
+  const shown = new Set([...a.teams.map(t => t.lead.id), ...ids(a)]); assert.equal(a.notShown, 12 - shown.size); assert.equal(a.teamsHidden, 11 - shown.size); assert(a.staff.filter(r => ids(a).includes(r.id)).every(r => r.inRoom)); assert.deepEqual(a.counts, { working: 0, waiting: 0, failed: 0 });
+  ok(`the pantry holds ${LIMITS.pantry}: who is there stays until its state changes, then it is out at once; the rest stay at their desks, and the counts in the bar mean what they meant`);
+  // the sample shows it: several at the second the tour holds, later one that goes back to its desk and one that goes to your door while others are there
+  let resting = new Set(), desks = new Set(), most = 0, went = { working: 0, waiting: 0 }; for (let t = 0; t < LENGTH; t += 0.1) { const s = sampleState(t, 0), b = arrange(s, s.now, desks, { ...LIMITS, keep: KEEP, rest: REST }, resting), now = new Set(ids(b)); for (const id of resting) if (!now.has(id)) { const to = s.nodes.find(n => n.id === id).status; if (to in went && now.size >= 2 && (to === 'waiting' || desks.has(id))) went[to]++; } if (Math.abs(t - HOLD) < 0.06) assert(now.size >= 3, 'nobody in the pantry when the tour stands still'); most = Math.max(most, now.size); resting = now; desks = new Set(b.teams.flatMap(x => [x.lead.id, ...x.members.map(m => m.node.id)])); }
+  assert(most >= 5 && went.working && went.waiting, JSON.stringify([most, went])); ok(`the sample run has up to ${most} in the pantry; one goes back to its desk and one to your door while others stay`);
+}
+
 function sample() {
-  const seen = new Set(), all = new Set(); let longest = 0;
+  const seen = new Set(), all = new Set(); let longest = 0, rests = new Set();
   for (let t = 0; t < LENGTH; t += 0.5) {
-    const s = sampleState(t, 0), a = arrange(s, s.now, new Set(), { ...LIMITS, keep: KEEP });
-    a.teams.flatMap(x => [x.lead, ...x.members.map(m => m.node)]).forEach(n => { seen.add(n.status + (n.tool ? '+tool' : '')); all.add(n.name); });
-    assert.equal(a.teamsHidden + a.aliveHidden, 0); longest = Math.max(longest, a.queue.length);
-    if (t === LENGTH - 0.5) assert.equal(a.teams.length, 0, 'the room is empty when the run ends');
+    const s = sampleState(t, 0), a = arrange(s, s.now, new Set(), { ...LIMITS, keep: KEEP, rest: REST }, rests); rests = new Set(a.pantry.map(n => n.id));
+    [...a.teams.flatMap(x => [x.lead, ...x.members.map(m => m.node)]), ...a.pantry].forEach(n => { seen.add(n.status + (n.tool ? '+tool' : '')); all.add(n.name); });
+    assert.equal(a.aliveHidden, 0); assert(a.teamsHidden <= s.nodes.filter(n => n.status === 'idle' && s.now - n.lastEventAt < REST).length, 'a team without a rug at ' + t); longest = Math.max(longest, a.queue.length);
+    if (t === LENGTH - 0.5) assert.equal(a.teams.length + a.pantry.length, 0, 'the room is empty when the run ends');
   }
   for (const s of ['working', 'working+tool', 'waiting', 'idle', 'done', 'failed']) assert(seen.has(s), s);
   ok(`the sample passes through every state (${all.size} cats, ${longest} waiting at once, ${LENGTH} s)`);
@@ -337,7 +356,7 @@ async function sound() {
   ear.forget(); assert.equal(hear(n('z', 'waiting')), null);
   // the whole sample run, a tenth of a second at a time: each sound belongs to a step of the run
   const by = { knock: 0, answered: 0, done: 0, failed: 0 }, e2 = new Ear(); for (let t = 0; t < LENGTH; t += 0.1) { const k = e2.hear(sampleState(t, 0).nodes); if (k) by[k]++; }
-  assert.equal(by.knock, 3); assert.equal(by.failed, 1); assert.equal(by.answered, 3); assert(by.done >= 9);
+  assert.equal(by.knock, 4); assert.equal(by.failed, 1); assert.equal(by.answered, 4); assert(by.done >= 9);
   const all = ['knock', 'failed', 'done'], quiet = new Sound({ context: () => assert.fail('sound was made while it is off') }); all.forEach(k => quiet.tell(k)); assert.deepEqual([quiet.on, quiet.ctx, quiet.played], [false, null, []]);
   const node = () => new Proxy(() => {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : node()), set: () => true, apply: () => node() }), fake = { state: 'running', sampleRate: 100, currentTime: 0, destination: {}, createGain: node, createOscillator: node, createBiquadFilter: node, createBufferSource: node, createBuffer: () => ({ getChannelData: () => [] }) };
   const s = new Sound({ context: () => fake }); s.set(true); await sleep(5); for (let i = 0; i < 40; i++) s.tell(['done', 'failed', 'knock'][i % 3]);
@@ -346,5 +365,5 @@ async function sound() {
   ok('sound: off until switched on; a knock, an answer, an end and a failure are heard once each, old news never; 40 events at once make one sound and one more after it');
 }
 
-rules(); marks(); paper(); name(); release(); traces(); await sound(); await door(); await facts(); await line(); await own(); card(); list(); alone(); names(); sample(); (await import('./check-walks.mjs')).walks(ok); await server(); await connectChecks(); await (await import('./check-page.mjs')).pageChecks(ok);
+rules(); marks(); paper(); name(); release(); traces(); await sound(); await door(); await facts(); await line(); await own(); card(); list(); alone(); names(); pantry(); sample(); await (await import('./check-walks.mjs')).walks(ok); await server(); await connectChecks(); await (await import('./check-page.mjs')).pageChecks(ok);
 console.log('all checks passed');

@@ -4,7 +4,7 @@ import { Office } from './office.js';
 import { WIDE, TALL } from './room.js';
 import { Labels } from './labels.js';
 import { arrange, LIMITS, PAPER, tokenText } from './model.js';
-import { sampleState, sampleFigures, LENGTH, KEEP, HOLD } from './sample.js';
+import { sampleState, sampleFigures, LENGTH, KEEP, REST, HOLD } from './sample.js';
 import { STATUS, APPS, glyph } from './theme.js';
 import { Card, Staff } from './card.js';
 import { Connect } from './connect.js';
@@ -68,6 +68,7 @@ function wantedTall() {
   const top = head.bottom + 0.012 * h, bottom = Math.max((safe.bottom + 0.025) * h, h - paperTop() + 0.012 * h), pad = { left: safe.left * w, right: safe.right * w, top, bottom: Math.min(bottom, h - top - 0.12 * h) };
   if (view.kind === 'cat') { const box = office.bounds('cat', view.id); if (box) return fit(box, 0.12, 0.5, { ...pad, top: pad.top + 0.05 * h }); }
   if (view.kind === 'door') return fit(office.bounds('door'), 0.08, 0.46, pad, 'low');
+  if (view.kind === 'pantry') return fit(office.bounds('pantry'), 0.06, 0.62, pad);
   if (view.kind === 'team' && office.teams.has(view.id)) return fit(office.bounds('team', view.id), 0.10, 0.60, pad);
   const all = [0.50, 0.56, 0.62, 0.68, 0.74, 0.80, 0.86].map(steep => fit(office.bounds('home'), 0.02, steep, pad));
   return all.filter(v => v.far <= all[0].far * 1.03).at(-1);
@@ -83,6 +84,7 @@ function wanted() {
   if (tour.on) pad.bottom += $('tour').offsetHeight + 6;
   if (view.kind === 'cat') { const box = office.bounds('cat', view.id); if (box) return fit(box, tall ? 0.3 : 0.2, 0.5, { ...pad, right: pad.right + (tour.on || narrow() ? 0 : 200), bottom: pad.bottom + 30 }); }
   if (view.kind === 'door') return fit(office.bounds('door'), tall ? 0.3 : 0.12, 0.40, { ...pad, bottom: pad.bottom + 40 }, true);
+  if (view.kind === 'pantry') return fit(office.bounds('pantry'), 0.14, 0.62, { ...pad, bottom: pad.bottom + 24 });
   if (view.kind === 'team' && office.teams.has(view.id)) return fit(office.bounds('team', view.id), tall ? 0.3 : 0.22, 0.56, { ...pad, bottom: pad.bottom + 30 });
   return tall ? fit(office.bounds('home'), 0.05, 0.96, pad) : fit(office.bounds('home'), 0.16, 0.62, pad);
 }
@@ -139,15 +141,16 @@ $('nav').addEventListener('click', e => { if (e.target.closest('button')) menu(f
 function sunlight(p = office.plan) {
   const back = p.back.at(-1), z = (p.name === 'tall' ? (back + p.front) / 2 : -1), x = (p.x0 + p.x1) / 2;
   sun.target.position.set(x, 0, z); sun.position.set(x - 15, 24, z + 13); sun.target.updateMatrixWorld();
-  Object.assign(sun.shadow.camera, p.name === 'tall' ? { left: -13, right: 13, top: 19, bottom: -19 } : { left: -16, right: 16, top: 13, bottom: -13 }); sun.shadow.camera.updateProjectionMatrix();
+  Object.assign(sun.shadow.camera, p.name === 'tall' ? { left: -13, right: 13, top: 21, bottom: -21 } : { left: -16, right: 18, top: 14, bottom: -14 }); sun.shadow.camera.updateProjectionMatrix();
 }
 sunlight();
 
 // ---- data -------------------------------------------------------------------------------------------------
 let ear = null, sound = null, mode = null, live = null, state = null, offset = 0, up = false, lostAt = null, everUp = false;
 const run = { base: 0, t: 0, lap: 0, hold: false, extra: 0 };      // hold: the run stands still, its clocks go on (extra, ms)
-const sampleLimits = { ...LIMITS, keep: KEEP };
-const seated = () => new Set(office.desks.keys());
+const sampleLimits = { ...LIMITS, keep: KEEP, rest: REST };
+const seated = () => new Set(office.desks.keys()), resting = () => new Set(office.pantry.keys());
+const arranged = () => arrange(state, now(), seated(), mode === 'sample' ? sampleLimits : LIMITS, resting());
 
 function start(next, at = 0) {      // at: the second of the sample run to begin with, everyone in place
   share.close(); live?.close(); live = null; mode = next; state = null; latest = null; up = false; lostAt = null; everUp = false;
@@ -178,9 +181,9 @@ let lastKey = '', latest = null;      // latest: the newest arrangement, of whic
 function arrangeNow() {
   if (mode === 'sample') { state = sampleState(run.t, run.base, run.lap); listen(); }
   if (!state) return;
-  const a = arrange(state, mode === 'sample' ? state.now : now(), seated(), mode === 'sample' ? sampleLimits : LIMITS);
+  const a = arranged();
   latest = a;
-  const key = JSON.stringify([a.teams.map(t => [t.lead, t.members, t.hidden]), a.queue.map(n => [n.id, n.waitingSince, n.app]), a.queueMore, a.counts, a.notShown, a.teamsHidden]);
+  const key = JSON.stringify([a.teams.map(t => [t.lead, t.members, t.hidden]), a.queue.map(n => [n.id, n.waitingSince, n.app]), a.queueMore, a.pantry, a.counts, a.notShown, a.teamsHidden]);
   if (key === lastKey) return;
   lastKey = key;
   const rows = office.room.want, aisle = office.aisle, first = !office.settled;
@@ -217,7 +220,7 @@ function words() {
 fetch('/sign').then(r => (r.ok ? r.json() : null)).then(r => { if (typeof r?.sign === 'string' && r.sign) { office.setSign(r.sign.slice(0, 40)); dirty = true; if (held) draw(); } }).catch(() => {});
 $('marks').innerHTML = Object.keys(STATUS).map(s => `<span>${glyph(s)}${s === 'waiting' ? 'waiting for you' : s}</span>`).join('') +
   '<hr>' + Object.entries(APPS).map(([k, name]) => `<span><i class="plate ${k}"></i>runs in ${name}</span>`).join('') + '<small>On the front of its desk, and in words on its card or ticket</small><hr>' +
-  `<span class="heard"><b>Paper on a desk</b>: tokens that session has used, also those read from a cache. One bundle: up to ${tokenText(PAPER[0]).slice(6)}. Each one more: ten times as many, up to five</span><small>No paper: no figure yet</small><hr><span class="heard"><b>Rug and collar</b>: the same project always has the same</span><span class="heard"><b>Cat CCTV</b>: your door as it is now, in a small window</span>` + '<hr><small>Press S for the staff list</small>';
+  `<span class="heard"><b>Paper on a desk</b>: tokens that session has used, also those read from a cache. One bundle: up to ${tokenText(PAPER[0]).slice(6)}. Each one more: ten times as many, up to five</span><small>No paper: no figure yet</small><hr><span class="heard"><b>Rug and collar</b>: the same project always has the same</span><span class="heard"><b>Cat CCTV</b>: your door as it is now, in a small window</span><span class="heard"><b>Pantry</b>: a cat in it is idle: its turn is over, and it is ready for your next prompt. The bubbles are only for fun</span>` + '<hr><small>Press S for the staff list</small>';
 $('key').lastElementChild.insertAdjacentHTML('beforeend', '<small id="credit">© 2026 @waitingonthecat · MIT</small>');
 // ---- sound --------------------------------------------------------------------------------------------------
 // Off until it is switched on. An office that was started before it had sound has no such file: then there is no switch.
@@ -247,7 +250,7 @@ addEventListener('keydown', e => { if (e.key.toLowerCase() === 's' && !e.ctrlKey
 $('btnConnect').onclick = $('lostHelp').onclick = () => { if (sheet.open) return sheet.close(); if (tour.on) tour.stop(); staff.close(); share.close(); sheet.show(); };
 function names(on) { labels.names = on; $('btnNames').setAttribute('aria-pressed', on); office.version++; dirty = true; }
 $('btnNames').onclick = () => { names(!labels.names); if (tour.on) tour.names = labels.names; };      // the tour shows them, but a press during it holds after it too
-$('btnHome').onclick = $('btnBack').onclick = home; $('btnDoor').onclick = () => look('door');
+$('btnHome').onclick = $('btnBack').onclick = home; $('btnDoor').onclick = () => look('door'); $('btnPantry').onclick = () => look('pantry');
 // a double click on a team goes to it
 const ray = new THREE.Raycaster();
 $('view').addEventListener('dblclick', e => {
@@ -256,7 +259,8 @@ $('view').addEventListener('dblclick', e => {
   if (!at) return;
   if (card.hit(e.clientX, e.clientY)) return;      // that was meant for the cat
   for (const [id, t] of office.teams) { const p = t.group.position; if (Math.abs(at.x - p.x) < 4.3 && Math.abs(at.z - p.z) < 3.5) return look('team', id); }
-  look(at.z > 4 ? 'door' : 'home');
+  const n = office.nook; if (at.x > n.x0 && at.x < n.x1 && at.z > n.z0 && at.z < n.z1) return look('pantry');
+  look(at.z > 4 && at.x < office.plan.x1 ? 'door' : 'home');
 });
 
 // ---- the papers: a cat's card, the Connect panel, the tour ------------------------------------------------
@@ -289,7 +293,7 @@ const tour = new Tour({ office, labels, names, card, staff, look, spot,
 const paper = document.createElement('canvas');
 function picture(format) {
   const { w, room: h } = FORMATS[format], plan = format === 'tall' ? TALL : WIDE, one = new Office(false, plan), was = { position: camera.position.clone(), rotation: camera.quaternion.clone() }, at = new THREE.Vector3();
-  one.setSign(office.sign); one.show(arrange(state, now(), seated(), mode === 'sample' ? sampleLimits : LIMITS), { instant: true });
+  one.setSign(office.sign); one.show(arranged(), { instant: true });
   office.object.visible = false; scene.add(one.object); sunlight(plan);
   const pad = format === 'tall' ? { left: 24, right: 24, top: 100, bottom: 60 } : { left: 40, right: 40, top: 40, bottom: 12 }, size = { w, h };
   const to = format === 'tall' ? fit(one.bounds('home'), 0.05, 0.56, pad, false, size) : fit(one.bounds('home'), 0.16, 0.56, pad, false, size);
@@ -307,8 +311,8 @@ function picture(format) {
 }
 
 // where a cat or a desk is on the screen
-function spot({ cat, desk, desks }) {
-  if (desks) { const all = desks.map(d => spot({ desk: d })).filter(Boolean); return all.length ? { left: Math.min(...all.map(r => r.left)), right: Math.max(...all.map(r => r.right)), top: Math.min(...all.map(r => r.top)), bottom: Math.max(...all.map(r => r.bottom)) } : null; }
+function spot({ cat, desk, desks, cats }) {
+  if (desks || cats) { const all = (desks?.map(d => spot({ desk: d })) ?? cats.map(c => spot({ cat: c }))).filter(Boolean); return all.length ? { left: Math.min(...all.map(r => r.left)), right: Math.max(...all.map(r => r.right)), top: Math.min(...all.map(r => r.top)), bottom: Math.max(...all.map(r => r.bottom)) } : null; }
   const a = office.cats.get(cat), d = office.desks.get(desk);
   if (!a && !d) return null;
   const h = d ? d.desk.w / 2 + 0.12 : 0.5, box = d ? [d.x - h, d.x + h, 0, 1.55, d.z - 0.9, d.z + 0.5] : [a.x - h, a.x + h, 0, 1.15 * a.cat.size, a.z - h, a.z + h], p = new THREE.Vector3();

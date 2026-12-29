@@ -49,10 +49,16 @@ export class Labels {
         const feet = frame.tall && a.phase === 'there' && a.at?.kind === 'queue' && a.at.index < office.plan.row, [y, z] = feet ? [0, a.z + 0.5] : [a.y + (head + 0.47) * a.cat.size, a.z];
         this.put('w' + id, 'ticket' + (n.waitCut ? ' cut' : '') + (feet ? ' feet' : ''), a.x, y, z, aisle ? `<b>${time}${Object.hasOwn(APPS, n.app ?? '') ? `<i class="plate ${n.app}"></i>` : ''}</b>` : `<b>${time}</b>` + name + appTag(n.app), { scale: k, rank: 0, below: feet, gap: 12 * k, max: name ? Math.max((office.plan.step - 0.14) * p / k, 20 + time.length * (n.waitCut ? 7.5 : 14)) : 999 });      // a name may be cut short, a clock never
       }
+      // in the pantry the name lies at the cat's feet, as the bubbles are over its head; its desk keeps the name of the rug
+      const away = s === 'idle' && office.pantry.has(id);
+      if (away && this.names && a.phase === 'there' && a.at.kind === 'pantry') {
+        const p = this.px(a.x, a.z), k = size(p) * 0.92;
+        if (p > (lead ? 28 : near)) this.put('p' + id, 'card rests', a.x, 0, a.z + 0.95, `<b>${text(n.name)}</b>` + (p > near ? `<span>${appTag(n.app)}</span>` : ''), { scale: k, rank: 4, max: 1.3 * p / k });
+      }
       if (!d) continue;
       const p = this.px(d.x, d.z), k = size(p), back = s === 'done' ? 0 : -0.62, named = this.names && (lead || p > near);
       const hidden = lead ? office.arranged?.teams.find(t => t.lead.id === id)?.hidden : 0;
-      const name = named ? `<b>${s === 'waiting' ? glyph(s) : ''}${text(n.name)}</b>` : '';
+      const name = named ? `<b>${s === 'waiting' || away ? glyph(s) : ''}${text(n.name)}</b>` : '';
       // the word for the tool stands on every card that is near enough to be read, names on or off
       // (a waiting one has it on its ticket, and its plate is on the desk it left)
       const app = (lead || p > near) && (s !== 'waiting' || name) ? appTag(n.app) : '';
@@ -76,7 +82,7 @@ export class Labels {
     for (const [key, e] of this.all) if (!e.seen) { e.el.remove(); this.all.delete(key); }
   }
 
-  // No two labels lie on each other, and none lies on the face of a cat that sits nearer to you. The more important
+  // No two labels lie on each other, and none lies on the face of a cat that sits nearer to you, or in the pantry. The more important
   // one keeps its place; the other steps up a little, and is left out if that is not enough. A wait clock never is.
   sort() {
     // tall: where a clip is covered by other people's buttons no word may stand; a wait is always shown,
@@ -91,7 +97,7 @@ export class Labels {
       const c = a.cat, y = a.y + (c.now.hipY + 0.4 * Math.sin(c.now.pitch) + c.now.headY) * c.size, r = 0.33 * c.size * this.px(a.x, a.z), far = this.camera.position.distanceTo(v.set(a.x, a.y, a.z));
       v.set(a.x, y, a.z).project(this.camera);
       const x = (v.x + 1) / 2 * this.w, q = (1 - v.y) / 2 * this.h;
-      return { far, x0: x - r, x1: x + r, y0: q - r * 1.35, y1: q + r * 0.8 };
+      return { far, rests: a.at?.kind === 'pantry', x0: x - r, x1: x + r, y0: q - r * 1.35, y1: q + r * 0.8 };
     });
     const hit = (a, b, by) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > by && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > by;
     const place = () => { for (const e of list) {
@@ -100,7 +106,7 @@ export class Labels {
       for (let i = 0; i <= (e.rank === 0 ? 8 : 2) && !r; i++) {
         y = e.y - i * step;
         const at = e.below ? { x0: e.x - w, x1: e.x + w, y0: y, y1: y + h } : { x0: e.x - w, x1: e.x + w, y0: y - h, y1: y };
-        if (kept.some(k => hit(k, at, 1)) || ((e.rank || this.close) && off.some(k => hit(k, at, e.rank ? 0 : 2))) || (e.rank > 1 && faces.some(k => k.far < e.far - 0.4 && hit(k, at, 6)))) continue;
+        if (kept.some(k => hit(k, at, 1)) || ((e.rank || this.close) && off.some(k => hit(k, at, e.rank ? 0 : 2))) || (e.rank > 1 && faces.some(k => (k.far < e.far - 0.4 || k.rests && e.rank !== 4) && hit(k, at, 6)))) continue;
         r = at;
       }
       const must = e.rank === 0 && !this.close;

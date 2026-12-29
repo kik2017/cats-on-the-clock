@@ -109,9 +109,9 @@ export class Cat {
   }
 
   // glance, over: how much of a look to the side, and how far; the paws go on with what they do.
-  // mode: walk | type | idle | wait | sleep | fail | hop | stretch. t: seconds. speed: ground speed while walking.
+  // mode: walk | type | idle | wait | sleep | fail | hop | stretch | chat (face: to whom; talks: it is its turn) | choose, at a machine. t: seconds. speed: ground speed while walking.
   // deskY: height of the desk top above this cat's feet, so paws and laptop meet whatever the cat's size.
-  update(dt, t, mode, { speed = 0, deskY = 0.3, deskZ = 0.44, face = 0, glance = 0, over = 0, floorY = 0, calm = false } = {}) {
+  update(dt, t, mode, { speed = 0, deskY = 0.3, deskZ = 0.44, face = 0, talks = false, glance = 0, over = 0, floorY = 0, calm = false } = {}) {
     const p = rest(), s = this.seed, sin = Math.sin, k = this.size;
     if (calm) t = 0;
     let eyes = 'open', sway = 0.18, swaySpeed = 1.3;
@@ -141,6 +141,16 @@ export class Cat {
       // the third has stopped expecting anything
       if (this.place === 2) { p.nod = 0.20; p.side = -0.9; p.tilt = 0.06 * sin(t * 0.8 + s); }
       if (this.place === 0) { p.look = 0.25; p.nod = -0.34; if (beat < 2.6) paw(p.fr, 0.12, 0.60 + 0.10 * sin(t * 13), 0.40); else if (beat > 4.4) { p.look = face * 0.7; p.nod = -0.1; } }
+    } else if (mode === 'chat') {
+      // sits at its ease; who talks nods and waves a paw, who listens tilts its head
+      Object.assign(p, { look: face, nod: talks ? 0.06 * sin(t * 7 + s) : 0.03 + 0.03 * sin(t * 1.3 + s), tilt: talks ? 0.07 * sin(t * 3.1 + s) : 0.12 * sin(t * 0.6 + s * 4), ears: 0.04 * sin(t * 2 + s), curl: 0.7, side: 0.8 });
+      if (talks && !calm) paw(p.fr, 0.15, 0.36 + 0.08 * sin(t * 5 + s), 0.36);
+      sway = 0.32; swaySpeed = 1.9;
+    } else if (mode === 'choose') {
+      // stands up at a machine, looks up and down the shelves and pats at a button
+      const beat = (t * 0.6 + s) % 2;
+      Object.assign(p, { pitch: 1.3, look: 0.18 * sin(t * 1.1 + s), nod: -0.24 + 0.16 * sin(t * 0.9 + s), lift: 0.5, curl: 0.8, side: 0.7 });
+      paw(p.fl, -0.1, 0.42, 0.36); paw(p.fr, 0.14, 0.72 + (beat < 1 ? 0.06 * sin(t * 11) : 0), 0.38); sway = 0.4; swaySpeed = 2.6;
     } else if (mode === 'stretch') {
       // paws far out on the desk, chest low, a long back, eyes shut; then it does what its state says
       const y = deskY / k + 0.05, z = deskZ / k + 0.16;
@@ -193,7 +203,7 @@ export class Cat {
       L.paw.position.copy(b);
     }
     // now and then the tail of one that sits gives a quick flick
-    const beat = (t * 0.5 + s * 2.7) % 6, flick = !calm && beat < 0.4 && (mode === 'type' || mode === 'idle') ? 0.55 * sin(beat / 0.4 * Math.PI * 2) : 0;
+    const beat = (t * 0.5 + s * 2.7) % 6, flick = !calm && beat < 0.4 && (mode === 'type' || mode === 'idle' || mode === 'chat') ? 0.55 * sin(beat / 0.4 * Math.PI * 2) : 0;
     const w = calm ? 0 : sin(t * swaySpeed + s * 4) * sway + flick;
     this.tail.forEach((seg, i) => {
       if (!i) { seg.position.set(0, c.hipY + 0.02, c.hipZ - 0.2); seg.rotation.set(-(Math.PI / 2 - c.lift), 0, 0); seg.rotation.z = c.side * 0.5 + w * 0.5; }

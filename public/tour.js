@@ -1,4 +1,4 @@
-// The tour: nine short steps through the sample run, held at the second that shows every state. The paper with the
+// The tour: ten short steps through the sample run, held at the second that shows every state. The paper with the
 // words stays in one place, so Next never moves; rings in the room show what is meant.
 import { appTag } from './theme.js';
 import { frame, giveBack } from './marks.js';
@@ -22,6 +22,8 @@ export const STEPS = [
     says: 'A cat that needs your answer leaves its desk and queues here. Whoever has waited longest is first, and the yellow ticket counts how long.' },
   { look: ['team', 'Bakery website'], at: [desk('Card test'), desk('Menu photos')], title: 'Failed, and done',
     says: 'Smoke and a red cross: that one failed. A cat asleep on its laptop is done. Its desk is cleared after a while.' },
+  { look: ['pantry'], at: [app => ({ cats: ['Photo album', 'Reading list', 'Receipts'].map(n => by(app, n)) })], title: 'Idle cats are in the pantry',
+    says: 'A cat in the pantry is idle: its turn is over, and it is ready for your next prompt. When it has work again it walks back to its desk. The bubbles are only for fun.' },
   { look: ['door'], at: [cat('Packing list'), () => ({ el: 'btnStaff' })], title: 'Click a cat, or open the staff list',
     says: 'A cat’s card says what it is doing and where to answer it. Try “Packing list”. Staff, at the top, lists everyone, also those the room has no desk for.' },
   { look: ['door'], at: [() => ({ el: 'btnWindow' }), () => ({ el: 'btnShare' })], title: 'Keep your door in sight',

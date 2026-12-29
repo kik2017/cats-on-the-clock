@@ -15,7 +15,8 @@ export const appTag = app => (Object.hasOwn(APPS, app ?? '') ? `<i class="app ${
 
 // the house: plaster, oak, walnut and petrol paint
 export const PAINT = { wall: '#E9DFCA', dado: '#8CA097', petrol: '#244744', petrolDeep: '#1B3836', oak: '#B98A62', oakDeep: '#94683F', walnut: '#684333', walnutDeep: '#523426',
-  runner: '#456359', runnerEdge: '#304B43', ink: '#203332', paper: '#FFF5DE' };
+  runner: '#456359', runnerEdge: '#304B43', ink: '#203332', paper: '#FFF5DE',
+  tile: '#D9CFB8', tileDark: '#A9B5A6', snacks: '#A9553E', drinks: '#2E6F78' };      // the pantry: its floor and its two machines
 // one colour for each team: its rug, and a stronger one of the same family for its neckwear and the lead's chair
 export const TEAMS = [
   { rug: '#73869A', edge: '#607285', cloth: '#2F5E86' },   // denim

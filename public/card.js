@@ -47,6 +47,7 @@ export class Card {
   order() {
     const { office } = this.app, ids = [...office.queue];
     for (const t of office.arranged?.teams ?? []) for (const id of [t.lead.id, ...t.members.map(m => m.node.id)]) if (!ids.includes(id)) ids.push(id);
+    for (const n of office.arranged?.pantry ?? []) if (!ids.includes(n.id)) ids.push(n.id);
     return ids.filter(id => office.cats.has(id));
   }
   walk(e) {

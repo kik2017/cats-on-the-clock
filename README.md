@@ -5,7 +5,7 @@ i thought i was timing them.
 Watch your Claude Code or Codex sessions as cats in a small 3D office, in your browser. They work at their desks, and when one
 needs your answer, it queues at your door with a clock over its head.
 
-![The office from above: four teams of cats at their desks, and three cats queuing at a door marked YOU, each with a yellow ticket that says how long it has waited](shots/office-whole.png)
+![The office from above: four teams of cats at their desks, three cats queuing at a door marked YOU, each with a yellow ticket that says how long it has waited, and three idle cats in a pantry with vending machines](shots/office-whole.png)
 
 This is the built-in sample run, with made-up names. The three cats at the door marked YOU are waiting for an answer, and the
 yellow tickets count how long. You give the answer in Claude Code or Codex, as always.
@@ -163,7 +163,8 @@ If the old entry was the only one there, `"SessionStart": []` is left, which is 
 - **A round plate** on a desk means Claude, **a square one** Codex.
 - **The paper on a desk** grows with the tokens that session has used.
 - **Red and smoking** has failed. **Asleep on the laptop** is done.
-- **Click a cat** for its card. **Back to the whole office** brings you back from a cat or your door.
+- **The pantry** is for idle cats: their turn is over and they are ready for your next prompt. Back at work, a cat returns to its desk.
+- **Click a cat** for its card. **Back to the whole office** brings you back from a cat, your door or the pantry.
 - **Staff**, or the S key, lists everyone. **Key** explains every mark.
 - **Cat CCTV** puts your door in a small window on top of your other programs: the first cat, how many wait, and the clock.
   A click on it brings the office forward. The browser has to stay open.

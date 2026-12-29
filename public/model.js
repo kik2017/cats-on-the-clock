@@ -3,14 +3,16 @@ export const LIMITS = {
   teams: 4,                 // team areas in the room
   members: 8,               // desks for one team, besides the lead's
   queue: 8,                 // cats standing at your door
+  pantry: 6,                // idle cats in the pantry
+  rest: 30e3,               // so long nothing may be heard of an idle session before its cat goes there
   keep: { done: 3 * 60e3, failed: 10 * 60e3, idle: 10 * 60e3 },   // how long a desk stays after the last sign of life
 };
 const RANK = { waiting: 0, failed: 1, working: 2, done: 3, idle: 4 };       // for a desk: a failure is never crowded out
 const TEAM_RANK = { waiting: 0, working: 1, failed: 2, done: 3, idle: 4 };  // for a place in the room
 const alive = n => n.status === 'working' || n.status === 'waiting';
 
-// seated: Map of node id -> true for those with a desk now (so nobody loses a desk to an equal)
-export function arrange(state, now, seated = new Set(), limits = LIMITS) {
+// seated: the ids of those with a desk now (so nobody loses a desk to an equal). resting: of those in the pantry now
+export function arrange(state, now, seated = new Set(), limits = LIMITS, resting = new Set()) {
   const all = new Map(state.nodes.map(n => [n.id, n]));
   // a workflow is a grouping, not an agent: its agents report to whoever started it
   const boss = n => {
@@ -57,15 +59,22 @@ export function arrange(state, now, seated = new Set(), limits = LIMITS) {
   const queue = agents.filter(n => n.status === 'waiting').sort((a, b) => (a.waitingSince ?? 0) - (b.waitingSince ?? 0) || (a.id < b.id ? -1 : 1));
   const count = s => agents.filter(n => n.status === s).length;
   const shown = new Set(teams.flatMap(t => [t.lead.id, ...t.members.map(m => m.node.id)]));
-  const cut = wanted.slice(limits.teams), door = queue.slice(0, limits.queue);
-  const people = staff(wanted, boss, new Set([...shown, ...door.map(n => n.id)]));
+  // The pantry is for idle sessions and nobody else: whoever works, waits, has failed or is done is never in this list. A session is
+  // idle once its turn is over, never between two tools; it goes when it has been quiet for a while, so that a quick next
+  // question finds it at its desk. Whoever is there stays, then those with a desk come before those the room has no rug for.
+  const there = n => resting.has(n.id) || (n.was && resting.has(n.was));
+  const pantry = agents.filter(n => n.status === 'idle' && (shown.has(n.id) || recent(n)) && (there(n) || now - when(n) >= limits.rest))
+    .sort((a, b) => !!there(b) - !!there(a) || shown.has(b.id) - shown.has(a.id) || when(a) - when(b) || (a.id < b.id ? -1 : 1)).slice(0, limits.pantry);
+  const rests = new Set(pantry.map(n => n.id)), seen = new Set([...shown, ...rests]);
+  const cut = wanted.slice(limits.teams).filter(t => t.show.some(n => !rests.has(n.id))), door = queue.slice(0, limits.queue);
+  const people = staff(wanted, boss, new Set([...seen, ...door.map(n => n.id)]));
   return {
-    teams, queue: door, queueMore: Math.max(0, queue.length - limits.queue),
+    teams, pantry, queue: door, queueMore: Math.max(0, queue.length - limits.queue),
     counts: { working: count('working'), waiting: queue.length, failed: people.filter(n => n.status === 'failed').length },   // those the list has: fresh ones, and an older one whose helper is still at work
     total: agents.length,
     teamsHidden: cut.length,
     aliveHidden: agents.filter(n => alive(n) && !shown.has(n.id)).length,
-    notShown: agents.length - shown.size,
+    notShown: agents.length - seen.size,
     staff: people, staffLeft: agents.length - people.length,
   };
 }
