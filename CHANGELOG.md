@@ -6,7 +6,8 @@
 - `Take a photo`, just under the bar, makes a picture of your office to share, wide or tall, with today's figures: how often a cat queued, the longest wait of one cat, and the total time with a cat at your door. Lead sessions and the helpers they started are two figures of their own. It is saved on your computer and sent nowhere. Names are left out unless you tick the box.
 - A pantry with two vending machines. A cat whose session is idle goes there after half a minute, has a chat in pictures with the others, and leaves the moment its session works again or needs your answer. `Pantry` in the bar goes there.
 - The two vending machines can be pressed. A snack or a drink falls out, and the next cat you click has it. Escape puts it back. It is free, nothing is counted, and it changes nothing about a session. With the sound on there is a soft clunk, and with the `Cat` set small bites.
-- `Back to the whole office` stands in the corner of the room whenever you look at one cat or one part of it.
+- The view can be moved left, right, up and down: with the arrow keys, or with four arrows in the lower corner, for mouse and touch. It stops at the edge of the floor, so the office is never lost.
+- `Back to the whole office` stands in the corner of the room whenever you look at one cat or one part of it, and as soon as you have moved the view.
 - One line for your terminal, such as `2 working · 1 at door 4m`. The README shows how to add it to a status line.
 - The same project always has the same rug and the same colour at the neck, so you know your cats again the next day.
 - A second set of sounds, `Cat`, beside the notes: a meow, a trill, a purr and a small falling mew. The choice is in the Key. Sound is still off until you switch it on.

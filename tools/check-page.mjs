@@ -1,6 +1,6 @@
 // What only a browser can measure, in the sample run: the tall picture made for clips. It needs Chrome or Edge, and
 // starts an office of its own on a port of its own. Run by check.mjs, or alone: node tools/check-page.mjs
-// One part of it: node tools/check-page.mjs tall (or sound, live, hands, door, card, corners)
+// One part of it: node tools/check-page.mjs tall (or sound, live, hands, door, card, corners, pantry, treats, slide, pad, moved)
 // On a machine that draws slowly everything here comes later, so nothing is looked at after a fixed time: `until` waits for a
 // thing to be there, `comes` for a reading to be right, `frames` for the page to have drawn. To try that: OFFICE_SOFTWARE=1 OFFICE_SLOW=20
 import assert from 'node:assert/strict';
@@ -240,7 +240,7 @@ export async function door(ok) {
       const gesture = code => b.send('Runtime.evaluate', { expression: code + '; 1', userGesture: true, awaitPromise: true }), toggle = () => gesture(`document.getElementById('btnWindow').click()`), D = '__office.door', says = () => b.run(`${D}.says?.innerText.replace(/\\s+/g, ' ').trim()`), label = () => b.run(`${D}.label?.textContent`);
       const windows = async () => (await b.send('Target.getTargets')).targetInfos.filter(t => t.type === 'page' && t.url === 'about:blank');
       await b.size(1600, 900); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); const before = (await b.run(`__office.view('home')`)).calls;
-      assert.equal(await b.run(D + '.open'), false); await toggle(); await until(b, D + '.drawn > 2', 'Cat CCTV');
+      assert.equal(await b.run(D + '.open'), false); await toggle(); await until(b, D + '.drawn > 2', 'Cat CCTV'); assert.equal(await b.run(`${D}.win.document.querySelectorAll('#pad, [data-way]').length`), 0, 'the four arrows stand in Cat CCTV');
       const floats = await b.run(D + '.floats'); assert.equal(floats, await b.run(`typeof documentPictureInPicture === 'object'`), 'a browser that can keep it on top was not asked to'); assert.equal(await b.run(`document.getElementById('btnWindow').getAttribute('aria-pressed')`), 'true');
       // its name on the button, on the window and in it, with the time of day, and nothing under anything else
       assert.equal(await b.run(`document.getElementById('btnWindow').textContent`), 'Cat CCTV'); assert.deepEqual(await b.run(`[${D}.win.document.title, /^Cat CCTV\\d\\d:\\d\\d$/.test(${D}.win.document.getElementById('feed').textContent), ${D}.win.getComputedStyle(${D}.win.document.getElementById('feed'), '::before').backgroundImage.split('linear-gradient').length - 1]`), ['Cat CCTV', true, 8]);
@@ -430,7 +430,123 @@ export async function treats(ok) {
   }); } finally { await engine?.drop(); }
 }
 
-const PARTS = { sound, live, hands, door, card, corners, pantry, treats, tall };
+// Sliding the view, with the arrow keys and with the pad: the right way on the screen however the room is turned, never off the floor,
+// and in nobody's way. By hand: real presses of keys, of a mouse and of a finger.
+function hand(b) {
+  const CODES = { Left: 37, Up: 38, Right: 39, Down: 40 }, down = (k, code = CODES[k]) => b.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: CODES[k] ? 'Arrow' + k : k, windowsVirtualKeyCode: code }), up = (k, code = CODES[k]) => b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: CODES[k] ? 'Arrow' + k : k, windowsVirtualKeyCode: code });
+  const mouse = (type, x, y, button = 'left') => b.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : button, buttons: type === 'mousePressed' ? (button === 'right' ? 2 : 1) : 0, clickCount: 1 }), click = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); };
+  const drag = async (from, to, button) => { await mouse('mouseMoved', ...from); await mouse('mousePressed', ...from, button); for (let i = 1; i <= 8; i++) await b.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: from[0] + (to[0] - from[0]) * i / 8, y: from[1] + (to[1] - from[1]) * i / 8, button, buttons: button === 'right' ? 2 : 1 }); await mouse('mouseReleased', ...to, button); };
+  const finger = (type, points) => b.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  const at = () => b.run(`(m => [m.x, m.z])(__office.middle())`), far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), way = () => b.run(`!document.getElementById('btnBack').hidden`), view = async id => { await b.run(`document.getElementById('${id}').click()`); await still(b); };
+  const arrow = name => b.run(`(e => { const r = e.getBoundingClientRect(); return e.getClientRects().length ? [r.left + r.width / 2, r.top + r.height / 2] : null; })(document.querySelector('#pad [data-way=${name.toLowerCase()}]'))`);
+  const fresh = async (w, h, more = '&motion') => { await b.size(w, h); await b.go(PAGE + '?sample' + more); await seek(b, 39.6); await still(b); };
+  return { down, up, mouse, click, drag, finger, at, far, way, view, arrow, fresh };
+}
+export async function slide(ok) {
+  await office(async b => {
+    const { down, up, mouse, click, drag, finger, at, far, way, view, arrow, fresh } = hand(b);
+    const HOW = { key: { on: down, off: up }, pad: { on: async k => { const p = await arrow(k); await mouse('mouseMoved', ...p); await mouse('mousePressed', ...p); }, off: async k => mouse('mouseReleased', ...await arrow(k)) }, finger: { on: async k => finger('touchStart', [await arrow(k)]), off: () => finger('touchEnd', []) } };
+    const WAY = { Left: [1, 0], Right: [-1, 0], Up: [0, 1], Down: [0, -1] };      // what lay in the middle goes the other way
+    const goes = async (how, k, what) => {
+      const from = await at(); await HOW[how].on(k); await comes(async () => far(await at(), from) > 0.6, true, what + ' does not move', 6000); const soon = await at(); await comes(async () => far(await at(), soon) > 0.3, true, what + ' does not go on while it is held', 6000); await HOW[how].off(k);
+      await still(b); const rest = await at(); await sleep(200); assert(far(await at(), rest) < 0.01, what + ' does not stop');
+      const [x, y] = await b.run(`(() => { const o = __office, v = o.camera.position.clone().set(${from[0]}, 0, ${from[1]}).project(o.camera); return [v.x * o.camera.aspect, -v.y]; })()`), [wx, wy] = WAY[k]; assert(x * wx + y * wy > 0.02 && Math.abs(x * wy) + Math.abs(y * wx) < 0.12 * Math.abs(x * wx + y * wy) + 0.004, `${what} goes the wrong way: ${x.toFixed(3)}, ${y.toFixed(3)}`);
+    };
+    for (const [w, h, hows] of [[1600, 900, ['key', 'pad']], [390, 844, ['finger']]]) {
+      if (hows[0] === 'finger') { await b.size(w, h, true); await b.send('Emulation.setTouchEmulationEnabled', { enabled: true }); }
+      await fresh(w, h); for (const turn of [0, 1100]) {
+        for (const how of hows) for (const k of ['Left', 'Right', 'Up', 'Down']) { await b.run(`document.getElementById('btnHome').click()`); await still(b); if (turn) { hows[0] === 'finger' ? await b.run(`(() => { const o = __office, a = ${turn / 300}, p = o.camera.position, t = o.controls.target, x = p.x - t.x, z = p.z - t.z; p.x = t.x + x * Math.cos(a) + z * Math.sin(a); p.z = t.z + z * Math.cos(a) - x * Math.sin(a); o.controls.dispatchEvent({ type: 'start' }); })()`) : await drag([200, 300], [200 + turn, 300]); await still(b); } await goes(how, k, `${how} ${k}, turned ${turn}, at ${w}`); assert.equal(await way(), true, 'no way back after sliding'); }
+      }
+    }
+    await b.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    ok('four arrow keys and four arrows on the pad, by mouse and by finger, slide the view the right way on the screen, also with the room turned; it goes on while held and stops when let go');
+
+    // the edge: the middle of the view stays on the floor, a metre more at most, and is there at last without a jolt
+    const off = `(() => { const o = __office.office, m = __office.middle(), p = o.plan, n = o.nook, out = (a, b, c, d) => Math.hypot(Math.max(0, a - m.x, m.x - b), Math.max(0, c - m.z, m.z - d)); return Math.min(out(p.x0, p.x1, o.room.want, p.front), out(n.x0, n.x1, n.z0, n.z1)); })()`, seen = `__office.office.bounds('home').concat([...__office.office.cats.values()].map(a => a.cat.object.position.clone())).filter(q => { const v = q.clone().project(__office.camera); return Math.abs(v.x) < 1 && Math.abs(v.y) < 1; }).length`;
+    for (const [w, h] of [[1280, 800], [720, 1280]]) { await fresh(w, h); for (const turn of w > h ? [0, 900] : [0]) for (const k of ['Left', 'Right', 'Up', 'Down']) {
+      await view('btnHome'); if (turn) { await drag([200, 500], [200 + turn * w / 1280, 500]); await still(b); } await down(k); let was = await at(), rests = 0; for (const end = Date.now() + 20000; rests < 5 && Date.now() < end;) { await sleep(100); await frames(b); const is = await at(); rests = far(is, was) < 0.004 && await b.run(off) > 0.5 ? rests + 1 : 0; was = is; } await up(k); const o = await b.run(off);
+      assert(o < Math.SQRT2 + 0.02 && o > 0.5, `${k} at ${w}, turned ${turn}: ${o.toFixed(2)} off the floor`); assert(await b.run(seen) >= 1, 'the office is out of the picture'); }
+      // and the drag that was there before stops there too
+      for (const to of [[-900, 0], [900, 0], [0, -500], [0, 500]]) { await view('btnHome'); for (let i = 0; i < 2; i++) await drag([w / 2 - to[0] / 2 * w / 1280, h / 2 - to[1] / 2 * h / 800], [w / 2 + to[0] / 2 * w / 1280, h / 2 + to[1] / 2 * h / 800], 'right'); await still(b); assert(await b.run(off) < Math.SQRT2 + 0.02, `the drag ${to} at ${w} goes ${await b.run(off)} off the floor`); assert(await b.run(seen) >= 1); assert.equal(await way(), true, `no way back after the drag ${to} at ${w}`); } }
+    ok('the view stops at the edge of the floor, by key and by drag, in both plans and turned, and the office is still in the picture');
+
+    // the way back: there after the shortest tap, though all of the office is still in the window. It brings all of it back
+    await fresh(1600, 900); const home = await at(), all = await b.run('__office.camera.position.toArray()'); assert.equal(await way(), false); await down('Left'); await up('Left'); await still(b); assert(far(await at(), home) > 0.15, 'a short tap does nothing'); assert.equal(await way(), true); await click(...await b.run(`(r => [r.left + 20, r.top + 10])(document.getElementById('btnBack').getBoundingClientRect())`)); await still(b); assert(Math.hypot(...(await b.run('__office.camera.position.toArray()')).map((v, i) => v - all[i])) < 0.2); assert.equal(await way(), false);
+    // a slide ends a glide that is under way, as a drag does
+    await view('btnDoor'); const door = await at(); await view('btnHome'); assert(far(door, home) > 8); await b.run(`document.getElementById('btnDoor').click()`); assert.equal(await b.run('__office.moving'), true); await down('Right'); await comes(() => b.run('__office.moving'), false); await up('Right'); await still(b); assert(far(await at(), door) > 3, 'a slide does not end a glide'); assert.equal(await way(), true);
+    // where the keyboard is in something else, the arrows are for that
+    const stays = async what => { await still(b); const was = await at(); for (const k of ['Down', 'Right', 'Up', 'Left']) { await down(k); await sleep(120); await up(k); } await still(b); assert(far(await at(), was) < 0.01, 'the arrows move the room from inside ' + what); };
+    await view('btnHome'); await b.run(`__office.staff.show()`); await stays('the staff list'); await b.run('__office.staff.close()'); await b.run(`__office.card.open([...__office.office.cats.keys()][0])`); await stays('a card'); await b.run('__office.card.close()');
+    await press(b, '#btnConnect'); await stays('the Connect panel'); await b.run('__office.sheet.close()'); await press(b, '#btnShare'); await until(b, `!!document.getElementById('shareNames')`); await b.run(`document.getElementById('shareNames').focus()`); await stays('a field'); await b.run('__office.share.close()');
+    await press(b, '#btnTour'); await stays('the tour'); await press(b, '#tour .skip'); await seek(b, 39.6); await still(b);
+    await b.run(`document.querySelector('#cats button[tabindex="0"]').focus()`); const cat = await b.run('document.activeElement.dataset.id'); await down('Right'); await up('Right'); assert.notEqual(await b.run('document.activeElement.dataset.id'), cat, 'the arrows no longer go from cat to cat'); await stays('the cats');
+    await b.run('document.activeElement.blur()'); await down('Tab', 9); await up('Tab', 9); await b.run(`document.getElementById('btnDoor').focus()`); await stays('a button of the bar, by keyboard'); await b.run('document.activeElement.blur()');
+    // but a button that was only clicked is not where the keyboard is; and a list that opens takes the arrows at once
+    await click(...await b.run(`(r => [r.left + 20, r.top + 10])(document.getElementById('btnPantry').getBoundingClientRect())`)); await still(b); assert.equal(await b.run('document.activeElement.id'), 'btnPantry'); await goes('key', 'Left', 'the key after a click in the bar');
+    await down('Right'); await sleep(150); await down('s', 83); await up('s', 83); await until(b, '__office.staff.open', 'S opens the staff list'); await still(b); const under = await at(); await sleep(400); assert(far(await at(), under) < 0.01, 'the view goes on under the staff list'); await up('Right'); await b.run('__office.staff.close()');
+    await b.run('document.activeElement.blur()'); await still(b); const was = await at(); for (const k of ['w', 'a', 'd', 'h', 'j', 'k', 'l']) { await down(k, k.toUpperCase().charCodeAt(0)); await sleep(30); await up(k, k.toUpperCase().charCodeAt(0)); } await still(b); assert(far(await at(), was) < 0.01, 'a letter moves the view');
+    ok('the way back is there after the shortest tap and brings the whole office back; in the staff list, a card, a panel, a field, the tour and among the cats the arrows leave the room alone; S opens the list, and no letter moves the view');
+
+  });
+}
+
+// The pad: what it may not cover, in every view, beside every paper and after sliding
+export async function pad(ok) {
+  await office(async b => {
+    const { down, up, mouse, arrow, view, fresh } = hand(b);
+    const free = `(() => { const o = __office, p = document.getElementById('pad'); if (p.hidden) return ['away']; const W = document.getElementById('view').getBoundingClientRect().width, r = p.getBoundingClientRect(), hit = q => r.left < q.right - 0.5 && q.left < r.right - 0.5 && r.top < q.bottom - 0.5 && q.top < r.bottom - 0.5, out = [];
+      const s = [[-8.0, 2.35], [-8.0, 2.95], [-6.75, 2.35], [-6.75, 2.95]].map(([x, y]) => { const v = o.camera.position.clone().set(x, y, 6.1 + (-7.35 - x) * 0.36).project(o.camera); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * innerHeight]; }); if (hit({ left: Math.min(...s.map(q => q[0])), right: Math.max(...s.map(q => q[0])), top: Math.min(...s.map(q => q[1])), bottom: Math.max(...s.map(q => q[1])) })) out.push('on YOU');
+      if (r.left < 0 || r.right > W || r.bottom > innerHeight || r.top < 0.35 * innerHeight - 1) out.push('not in the lower part'); for (const e of document.querySelectorAll('.label, header, header > *, nav > *, .menu nav, #key[open] #marks, .paper:not([hidden]), #corners button, #hand:not(:empty)')) if (e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && hit(e.getBoundingClientRect())) out.push('on ' + (e.id || e.textContent));
+      for (const x of [0.02, 0.2, 0.35, 0.5, 0.65, 0.98]) for (const y of [0.03, 0.25, 0.5, 0.75, 0.97]) if (!p.contains(document.elementFromPoint(r.left + x * r.width, r.top + y * r.height))) out.push('something lies on it, or a press goes through it'); return out; })()`;
+    const places = []; const clear = async (what, may = false) => { await still(b); let is; for (const end = Date.now() + 8000; ; await sleep(100)) { is = await b.run(free); if (!is.length || (may && is[0] === 'away') || Date.now() > end) break; } if (!(may && is[0] === 'away')) assert.deepEqual(is, [], 'the pad, ' + what); };
+    for (const [w, h] of [[1600, 900], [1280, 800], [1024, 768], [700, 700], [600, 700], [390, 844], [360, 640], [1080, 1920]]) {
+      const size = `${w} by ${h}`; await fresh(w, h); await clear('the whole office at ' + size); places.push([size, await b.run(`(r => [r.width, r.height, document.getElementById('view').getBoundingClientRect().width - r.right, innerHeight - r.bottom].map(Math.round))(document.getElementById('pad').getBoundingClientRect())`)]);
+      await b.run('__office.hand.press(0)'); await until(b, '!!__office.hand.treat'); for (const id of ['btnDoor', 'btnPantry']) { await view(id); await clear(id + ' with something in the hand at ' + size); } await b.run('__office.hand.putBack()');
+      for (const k of [1280, 700, 390].includes(w) ? ['Left', 'Up', 'Right', 'Down'] : ['Left', 'Up']) { await view('btnDoor'); await down(k); await sleep(700); await up(k); await clear(`${k} from your door at ${size}`); }
+      for (const k of ['Left', 'Down']) { await view('btnHome'); await down(k); await sleep(900); await up(k); await clear(`${k} from the whole office at ${size}`); }
+      await view('btnHome'); for (const id of ['btnStaff', 'btnShare', 'btnConnect']) { await press(b, '#' + id); await clear(id + ' at ' + size, w < 620 || w === 1080); await press(b, '#' + id); }
+      if (w >= 700 && w !== 1080) { await b.run(`document.getElementById('key').open = true`); await clear('the Key at ' + size); await b.run(`document.getElementById('key').open = false`); } else { await press(b, '#key summary'); await clear('the Key at ' + size, true); }
+      await fresh(w, h); await b.run(`__office.card.open([...__office.office.cats].find(([, a]) => a.node.name === 'Receipts')[0])`); await clear('a card at ' + size, w < 1000 || w === 1080); await b.run('__office.card.close()'); await press(b, '#btnTour'); for (let i = 0; i < 10; i++) { if ([1600, 1024, 390].includes(w) || i === 4) await clear(`step ${i + 1} of the tour at ${size}`, w < 1000 || w === 1080); if (i < 9) await press(b, '#tour [data-do=next]'); }
+    }
+    // eight at your door, whose tickets take all of the lower edge: there too it finds a place
+    const now = Date.now(); let nodes = Array.from({ length: 8 }, (_, i) => ({ id: 'n' + i, parent: null, kind: 'session', app: 'claude', name: 'Made-up name ' + i, status: 'waiting', tool: null, startedAt: now - 1e6, lastEventAt: now, waitingSince: now - 9e4 + i * 5e3, endedAt: null })); const engine = await standin(58476, { nodes: () => nodes, claude: { hooks: 'installed' } });
+    try { await b.run(`localStorage.setItem('office.welcomed', '1')`); for (const [w, h] of [[1600, 900], [1024, 768], [700, 700], [390, 844]]) { await b.size(w, h); await b.go(PAGE + '?motion'); await until(b, `document.querySelectorAll('.label.ticket').length === 8`, 'eight tickets'); for (const id of ['btnHome', 'btnDoor']) { await view(id); await sleep(1000); await clear(`eight waiting, ${id} at ${w}`); } }
+      // YOU slid under it by a hand, with nobody at the door: it goes out of the way, but not while a hand is on it
+      nodes = [{ id: 'one', parent: null, kind: 'session', app: 'claude', name: 'Made-up name', status: 'working', tool: null, startedAt: now - 1e6, lastEventAt: now, waitingSince: null, endedAt: null }]; engine.push(); await b.size(1280, 800); await b.go(PAGE + '?motion'); await until(b, `__office.office.cats.size === 1`, 'one cat'); await still(b); assert.equal(await b.run(`document.querySelectorAll('.label.ticket').length`), 0); const aim = p => b.run(`(() => { const o = __office, r = document.getElementById('pad').getBoundingClientRect(), v = o.camera.position.clone(), m = o.middle(), d = o.controls.target.clone(); for (let i = 0; i < 12; i++) { v.set(${p}).project(o.camera); const x = (v.x + 1) / 2 * innerWidth - (r.left + r.width / 2), y = (1 - v.y) / 2 * innerHeight - (r.top + 66), k = 0.02; o.camera.position.x += x * k; o.controls.target.x += x * k; o.camera.position.z += y * k; o.controls.target.z += y * k; o.camera.updateMatrixWorld(); } })()`);
+      const right = await arrow('Up'); await mouse('mouseMoved', ...right); await sleep(300); const lay = await b.run(`document.getElementById('pad').getBoundingClientRect().left`); await aim('-7.4, 2.6, 6.1'); await sleep(1500); assert.equal(await b.run(`document.getElementById('pad').getBoundingClientRect().left`), lay, 'it runs away under the hand'); assert((await b.run(free)).includes('on YOU'), 'the check does not put YOU under it'); await mouse('mouseMoved', 640, 400); await clear('YOU under it');
+    } finally { await engine.drop(); }
+    ok(`the pad covers neither YOU, a ticket, a name, a paper, the Key, the bar, what you hold, the photo nor the way back, in eight sizes, all views, the steps of the tour, with eight waiting and after sliding: ${places.map(([s, p]) => `${s} ${p[0]} x ${p[1]}, ${p[2]} and ${p[3]} from the corner`).join('; ')}`);
+
+  });
+}
+
+// A press on the pad is no click on the room, and from a view that was moved everything else works
+export async function moved(ok) {
+  await office(async b => {
+    const { down, up, mouse, click, drag, way, view, arrow, fresh } = hand(b);
+    // with a cat right under it, and something in the hand
+    await fresh(1280, 800); await b.run('__office.hand.press(0)'); await until(b, '!!__office.hand.treat'); for (const name of ['Up', 'Down', null]) {
+      await mouse('mouseMoved', ...await arrow('Up')); const p = name ? await arrow(name) : (([x, y]) => [x - 40, y])(await arrow('Up')); const id = await b.run(`(() => { const o = __office, a = [...o.office.cats.values()].find(a => a.node.name === 'Receipts'), v = o.camera.position.clone(); for (let i = 0; i < 200; i++) { v.set(a.x, a.y + 0.5 * a.cat.size, a.z).project(o.camera); const x = ((v.x + 1) / 2 * innerWidth - ${p[0]}) * 0.02, y = ((1 - v.y) / 2 * innerHeight - ${p[1]}) * 0.02; for (const q of [o.camera.position, o.controls.target]) { q.x += x; q.z += y; } o.camera.updateMatrixWorld(); } return o.card.under(${p[0]}, ${p[1]}).id ?? null; })()`); assert(id, 'the check puts no cat under the pad');
+      await mouse('mousePressed', ...p); await mouse('mouseReleased', ...p); await sleep(250); assert.deepEqual(await b.run(`[__office.card.id, !!__office.hand.treat, __office.office.treats.size]`), [null, true, 0], 'a press on the pad is a click on the room'); }
+    // whoever lets go of an arrow and asks for a place at once gets there
+    await b.run('__office.hand.putBack()'); await view('btnHome'); const there = await b.run('__office.camera.position.toArray()'); await down('Right'); await sleep(400); await up('Right'); await b.run(`document.getElementById('btnHome').click()`); await still(b); assert.equal(await way(), false, 'the rest of a slide ends the way back'); assert(Math.hypot(...(await b.run('__office.camera.position.toArray()')).map((v, i) => v - there[i])) < 0.2);
+    // and from a view that was moved everything else works: a cat, a machine, a gift, going to one cat, your door, the pantry
+    await b.run('__office.hand.putBack()'); await view('btnHome'); await drag([300, 300], [420, 330]); await down('Right'); await sleep(500); await up('Right'); await still(b);
+    const spot = what => b.run(`(() => { const o = __office, v = o.camera.position.clone(), n = o.office.nook, a = [...o.office.cats].find(([, a]) => a.node.name === ${JSON.stringify(what)}); for (const y of [0.5, 0.8, 0.3, 1.2, 1.7]) for (const dx of [0, 0.3, -0.3, 0.5, -0.5]) { a ? v.set(a[1].x + dx * 0.6, y * a[1].cat.size, a[1].z) : v.set(n.machines[0].x + dx, y, n.z0 + 0.84); v.project(o.camera); const x = (v.x + 1) / 2 * innerWidth, q = (1 - v.y) / 2 * innerHeight, u = o.card.under(x, q); if ((a ? u.id === a[0] : u.machine === 0) && document.elementFromPoint(x, q)?.id === 'view') return [x, q]; } return null; })()`);
+    await click(...await spot('Garden journal')); await comes(() => b.run(`document.getElementById('card').hidden ? null : document.getElementById('cardName').textContent`), 'Garden journal'); await press(b, '#card .go'); await still(b); await b.run('__office.card.close()'); await down('Right'); await sleep(200); await up('Right'); await view('btnPantry'); await down('Up'); await sleep(150); await up('Up'); await still(b);
+    await click(...await spot(0)); await until(b, '!!__office.hand.treat', 'a machine from a moved view'); await click(...await spot('Receipts')); await until(b, '__office.office.treats.size === 1', 'a gift from a moved view'); assert.equal(await b.run('__office.card.id'), null); await view('btnDoor'); assert.equal(await way(), true); await view('btnHome'); assert.equal(await way(), false);
+    // it is on no picture: the one to share has a camera of its own
+    const photo = () => b.run(`(() => { const { room } = __office.share.app.picture('wide'), d = room.getContext('2d').getImageData(0, 0, room.width, room.height).data, old = window.photo; window.photo = d; let n = 0; if (old) for (let i = 0; i < d.length; i += 4) n += Math.abs(d[i] - old[i]) + Math.abs(d[i + 1] - old[i + 1]) + Math.abs(d[i + 2] - old[i + 2]) > 6; return n; })()`);
+    await until(b, `!__office.office.arranged.staff.some(s => s.status === 'done' || s.status === 'failed')`, 'nobody goes home meanwhile', 40000); await photo(); await down('Left'); await sleep(600); await up('Left'); await still(b); assert.equal(await photo(), 0, 'the picture to share follows the view');
+    ok('a press on the pad, or between its arrows, is no click on the cat behind it; from a view that was moved the cats, the machines, a gift, your door and the pantry work; the picture to share does not follow the view');
+
+    // reduced motion: steps, not a glide
+    await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await fresh(1280, 800, ''); await b.run(`window.seenAt = []; (function look() { const x = __office.middle().x; if (!(Math.abs(x - window.seenAt.at(-1)?.[0]) < 0.01)) window.seenAt.push([x, performance.now()]); requestAnimationFrame(look); })()`); await down('Right'); await sleep(1300); await up('Right'); await sleep(300); const steps = await b.run('window.seenAt'); assert(steps.length >= 3, 'no steps'); steps.slice(2).forEach((s, i) => assert(s[1] - steps[i + 1][1] > 250, 'with reduced motion it glides')); await b.send('Emulation.setEmulatedMedia', { features: [] });
+    ok('with reduced motion the view goes in steps, about three in a second');
+  });
+}
+
+const PARTS = { sound, live, hands, door, card, corners, pantry, treats, slide, pad, moved, tall };
 export async function pageChecks(ok, only) {
   if (only && !Object.hasOwn(PARTS, only)) throw new Error(`there is no part ${only}, only ${Object.keys(PARTS).join(', ')}`);
   if (process.env.OFFICE_NO_BROWSER) return console.log('skip  the checks in a browser: OFFICE_NO_BROWSER is set');

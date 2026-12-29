@@ -4,8 +4,13 @@ What the [README](../README.md) leaves out: every mark in the room, the tall vie
 
 ## Using it
 
-- Drag to turn, wheel to zoom, right-drag to move. **Whole office** goes back to the home view, **Your door** goes to the
-  queue, **Pantry** to the pantry, and a double click on a team's rug goes to that team. Whenever less than the whole room is in the window, **Back to the
+- **Move the view** with the arrow keys, or with the four arrows in the lower corner. Hold one and the view goes that way, as you see it on the screen,
+  however the room is turned. It slows down and stops a metre past the edge of the floor. The arrow keys are for the view while the keyboard is on the
+  room or on nothing: in a card, a list, a panel, the tour or a field, and among the cats, they do what they do there. A click on
+  the empty floor gives them back to the view. The four arrows lie in the lower right corner, or the first place left of it where they cover no paper, no ticket and
+  not `YOU`; where tickets take all of the lower edge, above them. While a paper takes it, as on a phone, they are away. With reduced motion the view goes in steps.
+- Drag to turn, wheel to zoom. A drag with the right button, or with two fingers, moves the view too, up to the same edge. **Whole office** goes back to the home view, **Your door** goes to the
+  queue, **Pantry** to the pantry, and a double click on a team's rug goes to that team. Whenever less than the whole room is in the window, or you have moved the view, **Back to the
   whole office** stands in its upper left corner.
 - **Names** switches the name plates off, for privacy on screen. State marks, clocks, tool names, and the Claude and Codex
   marks stay.
@@ -279,7 +284,7 @@ In the repository only, not in the downloads:
 |---|---|
 | `tools/check-walks.mjs`, `headless.mjs` | Runs the room without a browser and measures every cat at every step, in the sample run and with a full house |
 | `tools/check.mjs`, `check-connect.mjs` | Checks of the rules, the staff list, that the page leads nowhere else, the sample, the server, the settings, the guard, the engine, the archives and the launcher of this system. They use ports 58475 to 58477 and 58492, and temporary folders, and compare your real settings files before and after |
-| `tools/check-page.mjs` | Measures the tall view in a browser: no word where a clip is covered, the source label always in the frame, no ticket on YOU, no card on its cat. And that sounds are made only when switched on, and in a hidden tab too, that the wait clock is right after a reload, that the Key fits every window, and where the keyboard is. And Cat CCTV, the picture in both formats, the way back to the whole office, and that the two buttons on the room cover nothing. And the vending machines, by mouse, finger and keyboard. Part of the checks; left out where there is no Chrome or Edge |
+| `tools/check-page.mjs` | Measures the tall view in a browser: no word where a clip is covered, the source label always in the frame, no ticket on YOU, no card on its cat. And that sounds are made only when switched on, and in a hidden tab too, that the wait clock is right after a reload, that the Key fits every window, and where the keyboard is. And Cat CCTV, the picture in both formats, the way back to the whole office, and that the two buttons on the room cover nothing. And the vending machines and moving the view, by mouse, finger and keyboard. Part of the checks; left out where there is no Chrome or Edge |
 | `tools/check-try.mjs` | Packs `bin/try.mjs` as npm would and runs it, without a network. Left out where there is no npm |
 | `tools/standin.mjs` | A made-up engine for the checks and the pictures |
 | `shots/` | Pictures of the sample run. The two in the README are in the downloads too |

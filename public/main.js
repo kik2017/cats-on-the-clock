@@ -38,7 +38,7 @@ const labels = new Labels($('labels'));
 
 const FAR = 360, controls = new OrbitControls(camera, renderer.domElement);
 Object.assign(controls, { enableDamping: true, dampingFactor: 0.12, minPolarAngle: 0.25, maxPolarAngle: 1.42, minDistance: 16, maxDistance: FAR, zoomSpeed: 0.8 });
-let view = { kind: 'home' }, moved = false, glide = null, touchedAt = 0;
+let view = { kind: 'home' }, moved = false, slid = false, glide = null, touchedAt = 0;      // moved: a hand has turned the room, gone closer or slid it; slid: the last of these
 controls.addEventListener('start', () => { moved = true; glide = null; touchedAt = performance.now(); });
 controls.addEventListener('change', () => { touchedAt = performance.now(); });
 
@@ -90,7 +90,8 @@ function wanted() {
 }
 let aimed = null;      // where the camera is, or is on its way to. A sheet that grows a little at a time adds up against this
 function look(kind, id, now) {
-  view = { kind, id }; moved = false; wayBack();      // first the button, as the room makes way for it
+  drift.x = drift.y = 0; for (const [by, p] of pushes) if (p.until < Infinity) pushes.delete(by);      // what is left of a slide does not end the way there
+  view = { kind, id }; moved = slid = false; wayBack();      // first the button, as the room makes way for it
   const to = wanted(); aimed = to.position.clone();
   controls.maxDistance = Math.max(FAR, to.far, camera.position.distanceTo(controls.target));      // a long paper sends the camera further back than a hand may
   if (now || calm) { camera.position.copy(to.position); controls.target.copy(to.target); controls.update(); glide = null; }
@@ -98,14 +99,98 @@ function look(kind, id, now) {
   dirty = true;
 }
 // "Back to the whole office" is there whenever less than the whole office is: at one cat, your door or a team, and also
-// when a hand has moved the room so far that a part of it is outside the window
+// when a hand has slid the view, or gone so close that a part of the room is outside the window
 function whole() {
   if (!moved) return view.kind === 'home';
+  if (slid) return false;
   const p = new THREE.Vector3(), low = document.querySelector('header').getBoundingClientRect().bottom;
   return office.bounds('home').every(q => { p.copy(q).project(camera); const x = (p.x + 1) / 2 * frame.w, y = (1 - p.y) / 2 * frame.h; return p.z < 1 && x > -8 && x < frame.w + 8 && y > low - 8 && y < frame.h + 8; });
 }
 function wayBack() { const b = $('btnBack'), off = whole(); if (b.hidden === off) return; const held = document.activeElement === b; b.hidden = off; if (held) giveBack('btnHome'); }
 const home = () => { backTo = null; look('home'); };
+// ---- sliding the view: the arrow keys, or the pad, held ----
+// Left, right, up and down as you see them, whichever way the room is turned: the view goes there, over the floor.
+const SLIDE = 0.5;      // how fast: in one second it goes this part of the window (of the shorter of its two sides). The number to change
+const EDGE = 1;         // how far past the floor's edge the middle of the view may go, in metres of the room
+const STEP = 0.14, EVERY = 380;      // with reduced motion: one step, as a part of the window, and the time to the next while held, in ms
+const WAYS = { left: [-1, 0], right: [1, 0], up: [0, 1], down: [0, -1] }, KEYS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+const pushes = new Map(), drift = { x: 0, y: 0 };      // a key or a finger -> { way, from, until, next }
+let looked = null;      // what the view looked at in the last picture
+const push = (by, way) => { pushes.set(by, { way, from: performance.now(), until: Infinity, next: 0 }); touchedAt = performance.now(); };
+const release = by => { const p = pushes.get(by); if (p && p.until === Infinity) p.until = Math.max(performance.now(), p.from + 160); };      // a short tap goes a little way too
+// the floor of the office and of its pantry, and how far outside of both a place is
+const floors = () => { const p = office.plan, n = office.nook; return [[p.x0, p.x1, office.room.want, p.front], [n.x0, n.x1, n.z0, n.z1]].map(([a, b, c, d]) => [a - EDGE, b + EDGE, c - EDGE, d + EDGE]); };
+const inside = ([a, b, c, d], p) => ({ x: Math.min(b, Math.max(a, p.x)), z: Math.min(d, Math.max(c, p.z)) });
+function nearest(p) { let best = null; for (const f of floors()) { const q = inside(f, p), out = Math.hypot(q.x - p.x, q.z - p.z); if (!best || out < best.out) best = { ...q, out }; } return best; }
+// where the middle of the window meets the floor: that is what the view looks at. From the first slide on the room also turns about it
+function middle() { const to = controls.target.clone().sub(camera.position); return camera.position.clone().addScaledVector(to, -camera.position.y / to.y); }
+function settle() { const m = middle(), far = m.distanceTo(camera.position); if (far < controls.minDistance) return m; controls.target.copy(m); controls.maxDistance = Math.max(controls.maxDistance, far); return m; }
+// how far it may still go from here in this direction, up to 8 metres
+function room(at, dir) {
+  const now = nearest(at).out, open = q => { const o = nearest({ x: at.x + dir.x * q, z: at.z + dir.z * q }).out; return o < 1e-6 || o < now; };
+  let a = 0, b = 0; while (b < 8 && open(b + 0.25)) b = a += 0.25; if (b >= 8) return 8;
+  for (b = a + 0.25; b - a > 0.004;) { const m = (a + b) / 2; if (open(m)) a = m; else b = m; } return a;
+}
+function slide(dt) {
+  const at = performance.now(), want = { x: 0, y: 0 };
+  for (const [by, p] of pushes) {
+    if (at >= p.until && (!calm || p.next) || (KEYS[by] && !roaming())) { pushes.delete(by); continue; }
+    if (calm) { if (at < p.next) continue; p.next = at + EVERY; }
+    want.x += WAYS[p.way][0]; want.y += WAYS[p.way][1];
+  }
+  for (const k of ['x', 'y']) { if (calm) drift[k] = want[k]; else { drift[k] += (want[k] - drift[k]) * Math.min(1, dt * 10); if (!want[k] && Math.abs(drift[k]) < 0.02) drift[k] = 0; } }
+  if (!drift.x && !drift.y) return;
+  moved = slid = true; glide = null; touchedAt = at; dirty = true;
+  const m = settle(), to = m.clone().sub(camera.position), far = to.length(), flat = Math.hypot(to.x, to.z), ahead = { x: to.x / flat, z: to.z / flat }, right = { x: -ahead.z, z: ahead.x };
+  const part = 2 * far * Math.tan(camera.fov * Math.PI / 360) * Math.min(1, camera.aspect) * (calm ? STEP : SLIDE * dt);
+  // seen from low down the floor is foreshortened, so up and down it goes further over the floor for the same way on the screen
+  for (const [axis, by] of [[right, drift.x * part], [ahead, drift.y * part / Math.max(0.3, -to.y / far)]]) {
+    if (!by) continue;
+    const dir = { x: axis.x * Math.sign(by), z: axis.z * Math.sign(by) }, go = Math.min(Math.abs(by), room(m, dir) * (calm ? 1 : Math.min(1, dt * 5)));      // slower and slower towards the edge
+    for (const p of [m, camera.position, controls.target]) { p.x += dir.x * go; p.z += dir.z * go; }
+  }
+  looked = { m, target: controls.target.clone() };
+}
+// The drag with the right button, or with two fingers, slides it too, and stops at the same edge
+function leash() {
+  const m = middle();
+  if (looked && moved && !glide && looked.target.distanceTo(controls.target) > 1e-3) {
+    slid = true; settle(); const q = nearest(m), was = nearest(looked.m).out, to = q.out < 1e-6 || q.out <= was ? m : was > 1e-6 ? looked.m : q, x = to.x - m.x, z = to.z - m.z;
+    for (const p of [m, camera.position, controls.target]) { p.x += x; p.z += z; }
+  }
+  looked = { m, target: controls.target.clone() };
+}
+// The arrow keys are for the view when the keyboard is on the room or on nothing. A button of the bar that was only clicked is nothing
+// too; inside a card, a list, a panel, the tour or a field, and among the cats, they do what they do there.
+let byHand = true;
+addEventListener('pointerdown', () => { byHand = true; }, true); addEventListener('keydown', e => { if (['Tab', 'Enter', ' '].includes(e.key)) byHand = false; }, true);
+const roaming = () => { const a = document.activeElement; return !a || a === document.body || !!a.closest('#view, #pad, #machines') || (byHand && a.matches('header button, #corners button')); };
+addEventListener('keydown', e => { const way = KEYS[e.key]; if (!way || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || !roaming()) return; e.preventDefault(); if (!e.repeat) push(e.key, way); });
+addEventListener('keyup', e => { if (KEYS[e.key]) release(e.key); }); addEventListener('blur', () => pushes.clear());
+const pad = $('pad');
+pad.addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b || e.button) return; b.setPointerCapture(e.pointerId); push('pad' + e.pointerId, b.dataset.way); });
+for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(end, e => release('pad' + e.pointerId));
+pad.addEventListener('click', e => { const way = e.target.closest('button')?.dataset.way; if (way && !e.detail) { push('pad', way); release('pad'); } });      // Enter or Space on it
+pad.addEventListener('contextmenu', e => e.preventDefault());      // a long press of a finger
+// Where the pad lies: in the lower right corner, or the first place to the left of it where it covers no paper, no ticket and not YOU;
+// where the tickets take all of the lower edge, at the right above them and their cats. Beside no paper that fills the lower edge is
+// there a place: then it is away. For a ticket or YOU it waits until the hand has left it, so that it never runs away under a finger.
+let lies = null, rested = 0;
+function placePad() {
+  const at = performance.now(), u = frame.tall ? Math.max(1, frame.w / 600) : 1, w = 134 * u, h = 91 * u, first = { x: frame.w - w - 12 * u, y: frame.h - h - 12 * u }, hit = (p, r) => p.x < r.right + 6 && p.x + w > r.left - 6 && p.y < r.bottom + 6 && p.y + h > r.top - 6;
+  if (pushes.size || pad.matches(':hover')) rested = at + 900;
+  const boxes = what => [...document.querySelectorAll(what)].filter(e => e.style.visibility !== 'hidden').map(e => e.getBoundingClientRect()).filter(r => r.width), papers = boxes('.paper:not([hidden]):not(#card), #key[open] #marks, .menu nav');
+  const beside = all => { const p = { ...first }; for (let r; p.x >= 6 && (r = all.find(r => hit(p, r)));) p.x = r.left - w - 8; return p.x < 6 ? null : p; };
+  if (at > rested || !lies || lies.x > first.x || lies.y > first.y || papers.some(r => hit(lies, r))) {
+    const card = boxes('#card:not([hidden])'), says = [youSign(), ...boxes('.label.ticket')], foot = beside([...papers, ...card]);
+    lies = beside([...papers, ...card, ...says]);
+    if (!lies && foot) { const all = [...papers, ...card, ...says, ...office.queue.map(cat => spot({ cat })).filter(Boolean)]; lies = foot; for (let r; lies && (r = all.find(r => hit(lies, r)));) { lies.y = r.top - h - 8; if (lies.y < 0.35 * frame.h) lies = null; } }
+  }
+  if (pad.hidden !== !lies) { const mine = pad.contains(document.activeElement); pad.hidden = !lies; if (!lies && mine) giveBack('btnHome'); }
+  if (lies) { const to = `translate(${(lies.x / u).toFixed(1)}px, ${(lies.y / u).toFixed(1)}px)`; if (pad.style.transform !== to) pad.style.transform = to; }
+}
+const signPoints = [[-8.05, 2.3], [-8.05, 3.0], [-6.7, 2.3], [-6.7, 3.0]].map(([x, y]) => new THREE.Vector3(x, y, 6.1 + (-7.35 - x) * 0.36));
+function youSign() { const p = signPoints.map(q => q.clone().project(camera)), x = p.map(q => (q.x + 1) / 2 * frame.w), y = p.map(q => (1 - q.y) / 2 * frame.h); return { left: Math.min(...x), right: Math.max(...x), top: Math.min(...y), bottom: Math.max(...y) }; }
 const narrow = () => frame.narrow, leftOf = el => el.getBoundingClientRect().right;
 let dirty = true, held = false, drawn = 0;
 // where a paper may begin, and where it has to end while the tour's paper lies at the bottom
@@ -125,7 +210,7 @@ function resize() {
   lens();
   document.body.classList.toggle('tall', frame.tall); document.body.classList.toggle('film', frame.old); document.body.classList.toggle('high', !frame.tall && w / h < 1); menu(false);
   margins();
-  if (office.setPlan(frame.tall ? TALL : WIDE)) { sunlight(); office.minRows = mode === 'sample' ? office.plan.back.length : 1; card.close(); lastKey = ''; moved = false; view = { kind: 'home' }; arrangeNow(); for (let i = 0; i < 60; i++) office.update(1 / 30, camera); }
+  if (office.setPlan(frame.tall ? TALL : WIDE)) { sunlight(); office.minRows = mode === 'sample' ? office.plan.back.length : 1; card.close(); lastKey = ''; moved = slid = false; view = { kind: 'home' }; arrangeNow(); for (let i = 0; i < 60; i++) office.update(1 / 30, camera); }
   if (!moved) look(view.kind, view.id, true);
   dirty = true;
   if (held) draw();
@@ -220,7 +305,7 @@ function words() {
 fetch('/sign').then(r => (r.ok ? r.json() : null)).then(r => { if (typeof r?.sign === 'string' && r.sign) { office.setSign(r.sign.slice(0, 40)); dirty = true; if (held) draw(); } }).catch(() => {});
 $('marks').innerHTML = Object.keys(STATUS).map(s => `<span>${glyph(s)}${s === 'waiting' ? 'waiting for you' : s}</span>`).join('') +
   '<hr>' + Object.entries(APPS).map(([k, name]) => `<span><i class="plate ${k}"></i>runs in ${name}</span>`).join('') + '<small>On the front of its desk, and in words on its card or ticket</small><hr>' +
-  `<span class="heard"><b>Paper on a desk</b>: tokens that session has used, also those read from a cache. One bundle: up to ${tokenText(PAPER[0]).slice(6)}. Each one more: ten times as many, up to five</span><small>No paper: no figure yet</small><hr><span class="heard"><b>Rug and collar</b>: the same project always has the same</span><span class="heard"><b>Cat CCTV</b>: your door as it is now, in a small window</span><span class="heard"><b>Pantry</b>: a cat in it is idle: its turn is over, and it is ready for your next prompt. The bubbles are only for fun</span><span class="heard"><b>Vending machines</b>: press one, then click a cat to give it what falls out. That is only for fun too</span>` + '<hr><small>Press S for the staff list</small>';
+  `<span class="heard"><b>Paper on a desk</b>: tokens that session has used, also those read from a cache. One bundle: up to ${tokenText(PAPER[0]).slice(6)}. Each one more: ten times as many, up to five</span><small>No paper: no figure yet</small><hr><span class="heard"><b>Rug and collar</b>: the same project always has the same</span><span class="heard"><b>Cat CCTV</b>: your door as it is now, in a small window</span><span class="heard"><b>Pantry</b>: a cat in it is idle: its turn is over, and it is ready for your next prompt. The bubbles are only for fun</span><span class="heard"><b>Vending machines</b>: press one, then click a cat to give it what falls out. That is only for fun too</span><span class="heard"><b>Move the view</b>: arrow keys, or the four arrows in the corner of the room. A drag turns it</span>` + '<hr><small>Press S for the staff list</small>';
 $('key').lastElementChild.insertAdjacentHTML('beforeend', '<small id="credit">© 2026 @waitingonthecat · MIT</small>');
 // ---- sound --------------------------------------------------------------------------------------------------
 // Off until it is switched on. An office that was started before it had sound has no such file: then there is no switch.
@@ -380,18 +465,18 @@ function step(dt) {
 let arrangeEvery = 0, last = 0;
 function draw() {
   renderer.render(scene, camera);
-  if (drawn % 30 === 0 || held) labels.panels = [...document.querySelectorAll('header, #corners button, #hand:not(:empty), #key[open], .paper:not([hidden])')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }));
+  if (drawn % 30 === 0 || held) labels.panels = [...document.querySelectorAll('header, #corners button, #pad:not([hidden]), #hand:not(:empty), #key[open], .paper:not([hidden])')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }));
   labels.close = frame.tall && !moved && (view.kind === 'cat' || view.kind === 'team');
   labels.floor = frame.tall && !moved && !labels.close ? paperTop() - 4 : Infinity;      // no ticket hangs lower; close to one cat the others' may run out of the picture
   labels.draw(office, camera, frame.w, frame.h, now());
-  card.draw(); hand.draw(); tour.draw(); staff.draw(); if (moved) wayBack();
+  card.draw(); hand.draw(); tour.draw(); staff.draw(); if (moved) wayBack(); placePad();
   dirty = false; drawn++;
 }
 // Half the usual frame rate is enough for cats; full rate only while the camera is being moved.
 function tick(at) {
   requestAnimationFrame(tick);
   if (held) return;
-  const moving = glide || at - touchedAt < 400;
+  const moving = glide || pushes.size || at - touchedAt < 400;
   if (at - last < (moving ? 10 : lost() ? 200 : 31)) return;
   let dt = Math.min(5, (at - last) / 1000); last = at;
   if (glide) {
@@ -400,7 +485,7 @@ function tick(at) {
     camera.position.lerpVectors(glide.from.position, glide.to.position, e); controls.target.lerpVectors(glide.from.target, glide.to.target, e);
     if (glide.q >= 1) glide = null;
   }
-  controls.update();
+  leash(); slide(Math.min(dt, 0.05)); controls.update(); leash();
   if (lost()) { if (dirty || moving) draw(); return; }      // nothing moves without data
   // after a pause (a hidden tab) catch up in small steps, so no cat jumps through a desk
   while (dt > 0) { step(Math.min(dt, 0.06)); dt -= 0.06; }
@@ -419,7 +504,7 @@ requestAnimationFrame(tick);
 // For the picture script only: hold the clock, run the sample to a moment, choose a view.
 window.__office = {
   seek(t) { held = true; start('sample'); for (let s = 0; s < t; s += 1 / 30) step(1 / 30); },
-  office, camera, controls, card, hand, sheet, staff, tour, door, share, renderer,
+  office, camera, controls, middle, card, hand, sheet, staff, tour, door, share, renderer,
   hold(on = true) { run.hold = on; },
   view(kind, name) { const id = name && [...office.cats].find(([, a]) => a.node.name === name)?.[0]; look(kind, id, true); office.update(1e-6, camera); draw(); return { ...renderer.info.render }; },
   get moving() { return !!glide; },

@@ -29,7 +29,7 @@ export const STEPS = [
   { look: ['door'], at: [() => ({ el: 'btnWindow' }), () => ({ el: 'btnShare' })], title: 'Keep your door in sight',
     says: 'Cat CCTV shows this door in a small window beside your work, on top of other programs where the browser can. Take a photo makes a picture of your office to share.' },
   { look: ['home'], at: [() => ({ el: 'source' }), () => ({ el: 'key' })], title: 'Your own sessions, or the sample?',
-    says: 'SAMPLE means made up, like all of this. LIVE means your own sessions, right now. The Key explains every mark.', last: true },
+    says: 'SAMPLE means made up, like all of this. LIVE means your own sessions, right now. The Key explains every mark. To look around, use the arrow keys or the four arrows in the corner of the room.', last: true },
 ];
 
 export class Tour {
