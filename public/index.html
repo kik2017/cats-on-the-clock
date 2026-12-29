@@ -12,6 +12,8 @@
 <canvas id="view" aria-label="The office: one cat for each session"></canvas>
 <div id="labels" aria-hidden="true"></div>
 <div id="cats" role="group" aria-label="Cats. Arrow keys go from one to the next, Enter opens its card."></div>
+<div id="machines" role="group" aria-label="Vending machines in the pantry. Enter presses one, and something falls out for you to give to a cat."><button data-machine="0" aria-label="Snack machine"></button><button data-machine="1" aria-label="Drink machine"></button></div>
+<div id="held" aria-hidden="true" hidden></div>
 <div id="rings" aria-hidden="true"></div>
 <svg id="leader" aria-hidden="true"></svg>
 <div id="lost" hidden><b>DISCONNECTED</b><span id="lostSince"></span><button id="lostHelp">What to do</button></div>
@@ -39,6 +41,7 @@
 </header>
 <div id="corners">
   <button id="btnBack" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 3 2 10l7 7v-4.6h9V7.6H9z"/></svg>Back to the whole office</button>
+  <div id="hand" role="status"></div>
   <button id="btnShare" aria-pressed="false" title="A picture of your office with today’s figures, saved as a file"><svg id="snap" viewBox="0 0 44 36" aria-hidden="true">
     <path d="M5 13 8 1.5 17 10zM39 13 36 1.5 27 10z" fill="#203332"/><path d="M8.4 9.5 9.6 5l3.6 3.8zM35.6 9.5 34.4 5l-3.6 3.8z" fill="#E79A92"/>
     <rect x="1" y="9" width="42" height="26" rx="4.5" fill="#203332"/><rect x="1" y="14.5" width="42" height="2.5" fill="#4F7566"/><circle cx="22" cy="22.5" r="11.3" fill="#FFF5DE"/><circle cx="22" cy="22.5" r="9.2" fill="#BFD3C8"/>

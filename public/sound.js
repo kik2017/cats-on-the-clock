@@ -5,9 +5,10 @@
 //   failed    one failed
 // There are two sets of them, notes and cats, both written for this office.
 // Ear listens to the list of sessions and says what happened; Sound plays it. Nothing sounds for its own sake.
+// Two softer ones, drop and yum, answer your own click on a machine in the pantry and on a cat you give something to.
 export const SETS = {
-  notes: { name: 'Notes', says: [['Knocking', 'a cat starts waiting for you'], ['Two notes up', 'one is answered, or done'], ['Two notes down', 'one failed']] },
-  cat: { name: 'Cat', says: [['A meow', 'a cat starts waiting for you'], ['A short trill, rising', 'one is answered'], ['A purr', 'one is done'], ['A small mew, falling', 'one failed']] },
+  notes: { name: 'Notes', says: [['Knocking', 'a cat starts waiting for you'], ['Two notes up', 'one is answered, or done'], ['Two notes down', 'one failed'], ['A soft clunk', 'you pressed a machine in the pantry']] },
+  cat: { name: 'Cat', says: [['A meow', 'a cat starts waiting for you'], ['A short trill, rising', 'one is answered'], ['A purr', 'one is done'], ['A small mew, falling', 'one failed'], ['A soft clunk', 'you pressed a machine in the pantry'], ['Three small bites', 'a cat has what you gave it']] },
 };
 const FIRST = ['knock', 'failed', 'done', 'answered'];      // when several things happen at once, the one that needs you is heard
 
@@ -74,6 +75,19 @@ const VOICE = {
   failed: (ctx, out, at) => voice(ctx, out, at, { long: 0.62, wobble: 5, loud: [[0, 0.0002], [0.12, 0.2], [0.5, 0.16], [1, 0.0002]], pitch: [[0, 560], [0.3, 520], [1, 300]], mouth: [[[[0, 760], [1, 430]], 5, 1], [[[0, 1500], [1, 850]], 6, 0.4]] }),
 };
 
+// ---- two toys -------------------------------------------------------------------------------------------------
+// They come from your own click in the pantry and say nothing about a session, so they are softer than every sound above and like none
+// of them. drop: something small falls through a machine. yum: three small bites, and only the cat has a voice for that.
+export function toy(ctx, kind, at = ctx.currentTime, out = ctx.destination, set = 'notes') {
+  if (kind === 'drop') {
+    tone(ctx, out, at, { from: 170, to: 112, loud: 0.05, long: 0.1, type: 'triangle' });
+    tone(ctx, out, at + 0.1, { from: 760, to: 190, loud: 0.03, long: 0.2, rise: 0.02 });
+    tone(ctx, out, at + 0.33, { from: 230, to: 150, loud: 0.045, long: 0.09 });
+  }
+  if (kind === 'yum' && set === 'cat') for (const [t, up] of [[0, 1], [0.17, 1.06], [0.34, 1.12]]) voice(ctx, out, at + t, { long: 0.12, loud: [[0, 0.0002], [0.25, 0.12], [0.6, 0.085], [1, 0.0002]], pitch: [[0, 300 * up], [0.4, 330 * up], [1, 290 * up]], mouth: [[[[0, 380], [0.4, 900], [1, 340]], 5, 1], [[[0, 1300], [0.4, 1900], [1, 1200]], 7, 0.4]] });
+}
+const REST = 1100;      // ms after a sound about a session in which a toy keeps quiet: none of those is longer
+
 const GAP = 1500;      // ms from one sound to the next; what happens in between makes one sound together
 export class Sound {
   // changed(): the switch has to be drawn again
@@ -91,7 +105,7 @@ export class Sound {
   }
   set(on) {
     this.on = on; clearTimeout(this.timer); this.timer = this.next = null;
-    if (on) this.start(); else { this.ctx?.suspend?.(); this.changed(); }
+    if (on) this.start(); else { this.hush(); this.ctx?.suspend?.(); this.changed(); }
   }
   tell(kind, now = performance.now()) {
     if (!kind || !this.on || !this.ready) return;
@@ -100,7 +114,14 @@ export class Sound {
       this.timer ??= setTimeout(() => { const k = this.next; this.timer = this.next = null; if (this.on && this.ready) this.play(k); }, Math.max(0, this.last + GAP - now));
     } else this.play(kind, now);
   }
-  play(kind, now = performance.now()) { this.last = now; this.played.push(kind); if (this.played.length > 50) this.played.shift(); make(this.ctx, kind, this.ctx.currentTime + 0.01, this.ctx.destination, this.voice); }
+  // A toy. It keeps quiet while a sound about a session is heard or about to be, and stops at once when one comes; it never
+  // touches when that one is due.
+  toy(kind, now = performance.now()) {
+    if (!this.on || !this.ready || this.timer !== null || now - this.last < REST || (kind === 'yum' && this.voice !== 'cat')) return false;
+    this.hush(); const g = this.toys = this.ctx.createGain(); g.connect(this.ctx.destination); toy(this.ctx, kind, this.ctx.currentTime + 0.01, g, this.voice); return true;
+  }
+  hush() { this.toys?.disconnect(); this.toys = null; }
+  play(kind, now = performance.now()) { this.hush(); this.last = now; this.played.push(kind); if (this.played.length > 50) this.played.shift(); make(this.ctx, kind, this.ctx.currentTime + 0.01, this.ctx.destination, this.voice); }
   // the other set; if sound is on, it introduces itself
   choose(voice) { if (!(voice in SETS)) return; this.voice = voice; if (this.on && this.ready) make(this.ctx, 'knock', this.ctx.currentTime + 0.01, this.ctx.destination, voice); }
 }

@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { Cat } from './cat.js';
 import { Desk, TOP, SEAT, SEAT_Z, STAND_Z, scrollCode } from './desk.js';
-import { Room, WIDE, DOOR, SIGN, pantryOf } from './room.js';
+import { Room, WIDE, DOOR, SIGN, MACHINES, RATTLE, pantryOf } from './room.js';
 import { bundles } from './model.js';
 import { Floor, parked, over, where, TICK } from './nav.js';
-import { part, mesh, merge, box, rod, hash, scrap, bubble, TALKS } from './shapes.js';
-import { lookOf, LINE, GINGER, COATS } from './theme.js';
+import { part, mesh, merge, box, rod, hash, scrap, bubble, TALKS, GLAD, treatMesh } from './shapes.js';
+import { lookOf, LINE, GINGER, COATS, TREATS } from './theme.js';
 
 const COL = [1.36, 3.22], ROWS = [0.32, 2.72];
 // eight desk places in a team: first one row in front of the lead, so that nobody sits hidden behind another
@@ -25,6 +25,7 @@ function rugFor(team) {
 const EDGES = [[[0.11, 0.11], [0, 0]], [[0.11, 0.11], [0, 0], [-0.13, -0.13], [-0.2, -0.2]], [[0.11, 0.11], [0, 0], [-0.12, 0], [-0.3, 0]]];
 const STRETCH = 1.8, GLANCE = 1.7;      // seconds
 const TURN = 3.4, SAID = 2.5, CHOOSE = 5, BETWEEN = 9;      // in the pantry: one talks for a turn, its bubble a little shorter; so long at a machine, and so long until the next one goes
+const FALL = 0.32, LANDS = 0.55, ENJOYS = 3.4;      // a machine that is pressed: how long the thing falls, when it is in your hand, and how long a cat enjoys it
 
 export class Office {
   constructor(calm = false, plan = WIDE) {
@@ -40,6 +41,8 @@ export class Office {
     this.pantry = new Map();     // node id -> its place there, 0 to 5: three to an arc, the middle one first
     this.visit = null; this.hungry = BETWEEN / 2; this.trips = 0;      // who is at a machine: { id, machine, left, wait }. hungry: seconds until the next one goes
     this.talk = [0, 1].map(() => { const s = new THREE.Sprite(bubble(0)); s.center.set(0.5, 0.1); s.visible = false; s.renderOrder = 4; this.object.add(s); return s; });
+    // the machines and what you give away. None of it is written down anywhere, and nothing about a session looks at it
+    this.falling = null; this.treats = new Map(); this.landed = null;      // { treat, thing, at }; cat -> { drinks, left, thing, heart }; landed(treat): called when it is in your hand
     this.t = 0; this.door = 0; this.queue = []; this.waiting = 0; this.settled = false; this.version = 0;
     this.room.setRows(1); this.replan();
   }
@@ -62,6 +65,7 @@ export class Office {
     for (const d of this.desks.values()) scrap(d.desk.object);
     for (const t of this.teams.values()) scrap(t.group);
     for (const d of this.fading ?? []) scrap(d.object);
+    this.takeBack(); for (const a of [...this.treats.keys()]) this.finish(a);
     this.pantry.clear(); this.visit = null; this.hungry = BETWEEN / 2; this.kept = 1;
     this.cats.clear(); this.desks.clear(); this.teams.clear(); this.leaving = []; this.fading = []; this.queue = [];
     this.waiting = 0; this.door = 0; this.settled = false; this.arranged = null; this.version++; this.knocked = -9;
@@ -210,6 +214,49 @@ export class Office {
     const id = all[this.trips % all.length]; this.visit = { id, machine: this.trips++ % 2, left: CHOOSE, wait: 25 }; this.send(this.cats.get(id), this.goalOf(id, this.cats.get(id)));
   }
 
+  // ---- the machines ----
+  // which machine a line of sight meets first, and where; one whose wall is not drawn cannot be pressed
+  machineAt(ray) {
+    const n = this.room.nook.position.z, box3 = new THREE.Box3(), at = new THREE.Vector3(); let best = null;
+    if (this.room.nookWall.visible) this.plan.pantry.machines.forEach((x, i) => { if (!ray.intersectBox(box3.set(new THREE.Vector3(x - 0.66, 0, n + 0.08), new THREE.Vector3(x + 0.66, 2.05, n + 0.86)), at)) return; const far = at.distanceTo(ray.origin); if (!best || far < best.far) best = { i, far }; });
+    return best;
+  }
+  // it rattles, and one thing falls out of it, whichever it likes
+  press(i, chance = Math.random) {
+    const all = TREATS.filter(t => t.from === MACHINES[i]), treat = all[Math.min(all.length - 1, Math.floor(chance() * all.length))];
+    this.takeBack(); this.room.machines[i].userData.rattle = RATTLE;
+    const thing = treatMesh(treat); thing.scale.setScalar(2); thing.position.set(this.plan.pantry.machines[i] - 0.1, 1, 0.98); this.room.nook.add(thing);
+    this.falling = { treat, thing, at: 0 };
+    return treat;
+  }
+  takeBack() { if (this.falling) scrap(this.falling.thing); this.falling = null; }
+  falls(dt) {
+    const f = this.falling; if (!f) return;
+    f.at += this.calm ? LANDS : dt; const q = Math.min(1, f.at / FALL), up = Math.max(0, f.at - FALL) / (LANDS - FALL);
+    f.thing.position.y = 1.15 - 0.95 * q * q + 0.2 * Math.sin(Math.min(1, up) * Math.PI); f.thing.position.z = 0.98 + 0.25 * Math.min(1, up); f.thing.rotation.set(0, 0, (1 - q) * 2.6);
+    if (f.at >= LANDS) { this.takeBack(); this.landed?.(f.treat); }
+  }
+  // A cat takes what it is given. This is a thing at its mouth and a heart beside its head for a moment, and nothing else: its
+  // session, its place, its ticket, its desk and its lamp are none of this function's business.
+  give(id, treat) {
+    const a = this.cats.get(id); if (!a || !treat) return false;
+    this.finish(a);
+    const thing = treatMesh(treat), heart = new THREE.Sprite(bubble(GLAD)), drinks = treat.from === 'drinks'; heart.center.set(0.5, 0.1); heart.renderOrder = 4; heart.visible = false; this.object.add(heart);
+    a.cat.hold(thing, drinks); this.treats.set(a, { thing, heart, drinks, left: ENJOYS });
+    return true;
+  }
+  finish(a) { const g = this.treats.get(a); if (!g) return; scrap(g.thing); g.heart.removeFromParent(); this.treats.delete(a); }
+  enjoy(dt, everyone) {
+    for (const [a, g] of this.treats) {
+      if ((g.left -= dt) <= 0 || !everyone.includes(a)) { this.finish(a); continue; }
+      const c = a.cat.now, q = ENJOYS - g.left, grow = this.calm ? 1 : Math.max(0.01, Math.min(1, q / 0.2, g.left / 0.2)), size = 0.62 * grow, k = a.cat.size;
+      if (!g.drinks) g.thing.scale.setScalar(1.7 / Math.sqrt(k) * (1 - 0.22 * Math.floor(Math.min(3.99, q / ENJOYS * 4.4))));      // bite by bite
+      g.heart.visible = !!c && a.phase !== 'out'; if (!c) continue;
+      // beside the head, so that it touches neither a ticket nor a name over it; on the other side where one that failed smokes
+      g.heart.scale.set(size * 1.2, size, 1); g.heart.position.set(a.x + (a.status === 'failed' ? -0.62 : 0.6) * k, a.y + (c.hipY + 0.4 * Math.sin(c.pitch) + c.headY - 0.04) * k, a.z);
+    }
+  }
+
   goalOf(id, a, sits) {
     const q = sits ? -1 : this.queue.indexOf(id);
     if (q >= 0) { const s = this.plan.spot(q); return { key: 'q' + q, kind: 'queue', index: q, x: s.x, y: 0, z: s.z, yaw: s.yaw }; }
@@ -325,7 +372,7 @@ export class Office {
   update(dt, camera) {
     this.t += dt;
     const t = this.t, everyone = [...this.cats.values(), ...this.leaving], p = {};
-    this.snack(dt); this.leadAll(everyone, dt);
+    this.falls(dt); this.snack(dt); this.leadAll(everyone, dt);
     const talks = this.chat();
     let staffBusy = false;
     for (const a of everyone) {
@@ -369,9 +416,10 @@ export class Office {
       if (!this.calm && a.phase === 'there' && (mode === 'type' || mode === 'idle' || mode === 'chat') && a.status !== 'waiting' && since > 0 && since < GLANCE) glance = Math.sin(since / GLANCE * Math.PI) ** 0.6;
       const door = Math.atan2(DOOR.x - a.x, DOOR.z - a.z) - a.yaw, side = Math.max(-1.0, Math.min(1.0, Math.atan2(Math.sin(door), Math.cos(door))));
       cat.object.position.set(a.x, a.y, a.z); cat.object.rotation.y = a.yaw;
-      cat.update(dt, t, mode, { speed, deskY: TOP + 0.03 - SEAT, deskZ: 0.52, face, talks: !!talks.get(a)?.talks, glance, over: side, calm: this.calm });
+      cat.update(dt, t, mode, { speed, deskY: TOP + 0.03 - SEAT, deskZ: 0.52, face, talks: !!talks.get(a)?.talks, glance, over: side, treat: this.treats.get(a), calm: this.calm });
       cat.shade.visible = a.y < 0.1 || mode === 'sleep';
     }
+    this.enjoy(dt, everyone);
     this.leaving = this.leaving.filter(a => !a.gone || (this.object.remove(a.cat.object), false));
     for (const [id, a] of [...this.cats]) if (a.gone) { this.object.remove(a.cat.object); this.cats.delete(id); }
     for (const [id, d] of this.desks) {

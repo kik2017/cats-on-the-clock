@@ -164,6 +164,7 @@ If the old entry was the only one there, `"SessionStart": []` is left, which is 
 - **The paper on a desk** grows with the tokens that session has used.
 - **Red and smoking** has failed. **Asleep on the laptop** is done.
 - **The pantry** is for idle cats: their turn is over and they are ready for your next prompt. Back at work, a cat returns to its desk.
+- **Just for fun,** press a vending machine in the pantry, then click a cat: it gets what fell out. That is free and says nothing about the session.
 - **Click a cat** for its card. **Back to the whole office** brings you back from a cat, your door or the pantry.
 - **Staff**, or the S key, lists everyone. **Key** explains every mark.
 - **Cat CCTV** puts your door in a small window on top of your other programs: the first cat, how many wait, and the clock.

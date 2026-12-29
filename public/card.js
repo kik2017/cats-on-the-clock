@@ -2,7 +2,7 @@
 // Also the way there by keyboard: one stop for Tab, arrow keys from cat to cat, Enter to open. And the staff list, which
 // says the same of everyone at once.
 import * as THREE from 'three';
-import { glyph, appTag, APPS } from './theme.js';
+import { glyph, appTag, APPS, treatArt } from './theme.js';
 import { clockText, tokenText } from './model.js';
 import { text, ago, clock, since, frame, giveBack } from './marks.js';
 
@@ -20,15 +20,17 @@ export class Card {
     this.el.querySelector('.go').onclick = () => app.go(this.id);
     this.el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); this.close(true); } });
     this.list.addEventListener('keydown', e => this.walk(e));
-    this.list.addEventListener('click', e => { const id = e.target.closest('button')?.dataset.id; if (id) this.open(id); });
+    this.list.addEventListener('click', e => { const id = e.target.closest('button')?.dataset.id; if (id) app.pick(id); });
     // the ring for the keyboard is drawn where the cat is
     this.list.addEventListener('focusin', () => app.redraw()); this.list.addEventListener('focusout', () => app.redraw());
   }
 
   // ---- which cat is under this point ----
-  hit(x, y) {
+  hit(x, y) { return this.under(x, y).id ?? null; }
+  // a cat, or one of the two machines in the pantry: whatever is nearer to you
+  under(x, y) {
     const { office, labels, camera } = this.app, over = labels.at(x, y);
-    if (over && office.cats.has(over)) return over;
+    if (over && office.cats.has(over)) return { id: over };
     ray.setFromCamera(new THREE.Vector2(x / frame.w * 2 - 1, 1 - y / frame.h * 2), camera);
     let best = null, far = Infinity;
     const take = (id, at, by = 0) => { if (!at) return; const d = at.distanceTo(ray.ray.origin) + by; if (d < far) { far = d; best = id; } };
@@ -40,7 +42,8 @@ export class Card {
       const at = one.intersectBox(box.set(v.set(-d.desk.w / 2, 0, -0.95), new THREE.Vector3(d.desk.w / 2, 1.15, d.desk.d / 2 + 0.05)), new THREE.Vector3());
       take(id, at && at.applyMatrix4(o.matrixWorld), 0.05);
     }
-    return best;
+    const m = office.machineAt(ray.ray); if (m && m.far < far) return { machine: m.i };
+    return best === null ? {} : { id: best };
   }
 
   // ---- keyboard ----
@@ -153,6 +156,46 @@ export class Card {
     const x1 = this.side > 0 ? x : x + this.w, y1 = Math.min(y + this.h - 14, Math.max(y + 14, p.y)), x0 = p.x + this.side * r * 0.8, seen = p.x > L - 12 && p.x < edge && p.y > T - 10 && p.y < innerHeight && (x1 - x0) * this.side > 4;
     this.line.style.display = seen ? '' : 'none';
     if (seen) this.line.innerHTML = `<path d="M${x0.toFixed(1)} ${p.y.toFixed(1)}L${x1.toFixed(1)} ${y1.toFixed(1)}"/><circle cx="${x0.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4"/>`;
+  }
+}
+
+// ---- what you hold ----------------------------------------------------------------------------------------
+// A press on a machine puts one thing in your hand, and the next cat you click has it. While you hold it the page says so in one
+// line, and Escape or the button beside the line puts it back. It is kept here and nowhere else, and gone with the page.
+export class Hand {
+  // app: { office, sound(kind), spot(machine), quiet(), redraw() }: quiet: nothing in the room moves now, so nothing falls either
+  constructor(app) {
+    Object.assign(this, { app, treat: null, at: null, from: null });
+    this.el = document.getElementById('hand'); this.near = document.getElementById('held'); this.cats = document.getElementById('cats'); this.says = this.cats.ariaLabel; this.list = document.getElementById('machines');
+    this.el.addEventListener('click', e => { if (e.target.closest('button')) this.putBack(true); });
+    this.list.addEventListener('click', e => { const i = e.target.closest('button')?.dataset.machine; if (i) this.press(Number(i), true); });
+    this.list.addEventListener('focusin', () => app.redraw()); this.list.addEventListener('focusout', () => app.redraw());
+    app.office.landed = treat => this.take(treat);
+  }
+  get busy() { return !!this.treat || !!this.app.office.falling; }
+  press(i, keys = false) {
+    if (this.app.quiet()) return;
+    this.drop(); this.from = keys ? this.list.children[i] : null;
+    this.app.office.press(i); this.app.sound('drop'); this.app.redraw();
+  }
+  take(treat) {
+    this.treat = treat; this.cats.ariaLabel = `Cats. Arrow keys go from one to the next, Enter gives it ${treat.name}.`;
+    this.el.innerHTML = `${treatArt(treat)}<span><i>You have ${treat.name}. </i>Click a cat to give it</span><button>Put it back</button>`;
+    this.near.innerHTML = treatArt(treat); this.follow(); this.app.redraw();
+  }
+  // to this cat; says whether there was something to give
+  give(id) {
+    if (!this.treat || !this.app.office.give(id, this.treat)) return false;
+    this.drop(); this.app.sound('yum'); this.app.redraw(); return true;
+  }
+  putBack(byButton = false) { if (!this.busy) return false; const inside = byButton || this.el.contains(document.activeElement); this.drop(); if (inside) giveBack(this.from, 'btnPantry'); this.app.redraw(); return true; }
+  drop() { this.app.office.takeBack(); if (!this.treat) return; this.treat = null; this.cats.ariaLabel = this.says; this.el.replaceChildren(); this.near.hidden = true; this.near.replaceChildren(); }
+  // the pointer of a mouse is at this place of the room, or not on the room (null)
+  follow(at = this.at) { this.at = at; this.near.hidden = !this.treat || !at; if (at && this.treat) this.near.style.transform = `translate(${Math.min(at.x + 12, frame.w - 44)}px, ${Math.min(at.y + 10, frame.h - 44)}px)`; }
+  // the ring for the keyboard is drawn where the machine is
+  draw() {
+    const b = document.activeElement; if (b?.parentElement !== this.list) return;
+    const r = this.app.spot(Number(b.dataset.machine)); if (r) Object.assign(b.style, { left: r.left - 4 + 'px', top: r.top - 4 + 'px', width: r.right - r.left + 8 + 'px', height: r.bottom - r.top + 8 + 'px' });
   }
 }
 

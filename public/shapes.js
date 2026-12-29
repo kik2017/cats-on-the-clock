@@ -67,6 +67,20 @@ export function glowBall(size) {
   s.scale.setScalar(size);
   return s;
 }
+// The things in the machines, standing on y = 0, about 0.15 high: on the shelves, on their way out and at a cat's mouth
+const cream = '#FFF5DE', GOODS = {
+  fish: t => [part(ball(1, 1), t, [0, 0.045, 0], [0, 0, 0], [0.075, 0.04, 0.025]), part(cone(0.04, 0.06, 3), t, [0.08, 0.045, 0], [0, 0, Math.PI / 2], [1, 1, 0.5])],
+  tin: t => [part(rod(0.07, 0.07, 0.07, 12), t, [0, 0.035, 0]), part(rod(0.055, 0.055, 0.008, 12), cream, [0, 0.074, 0])],
+  mouse: t => [part(ball(1, 1), t, [0, 0.045, 0], [0, 0, 0], [0.075, 0.045, 0.04]), ...[-1, 1].map(s => part(ball(0.02, 1), t, [-0.045, 0.09, s * 0.02])), part(box(0.07, 0.01, 0.01), t, [0.09, 0.04, 0])],
+  bag: t => [part(soft(0.13, 0.17, 0.05, 0.02), t, [0, 0.085, 0]), part(ball(1, 0), cream, [0, 0.085, 0.03], [0, 0, 0], [0.04, 0.025, 0.008])],
+  milk: t => [part(box(0.11, 0.13, 0.08), t, [0, 0.065, 0]), part(cone(0.078, 0.06, 4), cream, [0, 0.155, 0], [0, Math.PI / 4, 0])],
+  bottle: t => [part(rod(0.045, 0.05, 0.13, 10), t, [0, 0.065, 0]), part(rod(0.018, 0.035, 0.05, 8), t, [0, 0.155, 0]), part(rod(0.02, 0.02, 0.018, 8), '#1B3836', [0, 0.185, 0])],
+  can: t => [part(rod(0.048, 0.048, 0.14, 12), t, [0, 0.07, 0]), part(rod(0.04, 0.046, 0.012, 12), '#D8D3DE', [0, 0.146, 0]), part(ball(1, 0), cream, [0, 0.075, 0.046], [0, 0, 0], [0.03, 0.018, 0.008])],
+  cup: t => [part(rod(0.055, 0.04, 0.12, 12), t, [0, 0.06, 0]), part(rod(0.06, 0.06, 0.016, 12), '#523426', [0, 0.128, 0]), part(rod(0.007, 0.007, 0.08, 6), '#2E6F78', [0.015, 0.165, 0], [0, 0, -0.25])],
+};
+export const good = (id, tone) => GOODS[id](tone);
+const made = new Map();
+export function treatMesh({ id, tone }) { if (!made.has(id)) made.set(id, shared(merge(good(id, tone)))); return mesh(made.get(id)); }
 // What cats in the pantry talk about: a bubble with a small picture in it. Pictures only, never a letter, as nobody said it.
 const TALK = [
   g => { for (const x of [-32, 0, 32]) { g.beginPath(); g.arc(x, 0, 10, 0, 7); g.fill(); } },
@@ -74,8 +88,10 @@ const TALK = [
   g => { g.fillRect(-28, -18, 40, 42); g.lineWidth = 8; g.beginPath(); g.arc(14, 2, 13, -1.4, 1.4); g.stroke(); g.lineWidth = 5; for (const x of [-18, -2]) { g.beginPath(); g.moveTo(x, -25); g.quadraticCurveTo(x + 8, -31, x, -38); g.stroke(); } },
   g => { g.beginPath(); g.arc(-4, 0, 27, 0, 7); g.fill(); g.strokeStyle = '#FFF9EC'; g.lineWidth = 4; for (const k of [-12, 0, 12]) { g.beginPath(); g.arc(-4 + k, k - 22, 30, 0.7, 2.4); g.stroke(); } g.strokeStyle = g.fillStyle; g.beginPath(); g.moveTo(16, 18); g.quadraticCurveTo(34, 32, 46, 18); g.stroke(); },
   g => { g.beginPath(); g.ellipse(0, 12, 19, 15, 0, 0, 7); g.fill(); for (const [x, y] of [[-26, -4], [-10, -19], [10, -19], [26, -4]]) { g.beginPath(); g.ellipse(x, y, 8, 11, x / 60, 0, 7); g.fill(); } },
+  // a heart, for one that has been given something; nobody talks about that
+  g => { g.beginPath(); g.moveTo(0, 34); g.bezierCurveTo(-58, -4, -30, -44, 0, -16); g.bezierCurveTo(30, -44, 58, -4, 0, 34); g.fill(); },
 ];
-export const TALKS = TALK.length;
+export const GLAD = TALK.length - 1, TALKS = GLAD;
 const bubbles = [];
 export function bubble(i) {
   return (bubbles[i] ??= new THREE.SpriteMaterial({ transparent: true, depthWrite: false, map: canvasTexture(192, 160, (g, w) => {

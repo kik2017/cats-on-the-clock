@@ -24,6 +24,12 @@ What the [README](../README.md) leaves out: every mark in the room, the tall vie
   full the others stay idle at their desks. An idle session for which the room has no rug free can be in the pantry too. Whoever
   works again walks back to its desk, and whoever needs you goes to your door, in the same moment. The bubbles hold small pictures and
   mean nothing, and what the machines sell is made up.
+- **Press a vending machine** and one thing falls out, by chance: four snacks in the one, four drinks in the other. The page then says what you
+  hold, and the next cat you click has it, wherever it is, in place of its card. Its desk or its name counts as the cat, as always. **Put it
+  back** or Escape empties your hand, and another press changes what you hold. The cat eats or drinks for three seconds and goes on with what
+  it did: whoever waits keeps knocking under its ticket, whoever works keeps typing, and red stays red. It is free, and nothing is counted, kept or sent.
+  By keyboard: Tab once more after the cats for the machines, Enter to press, then Enter on a cat. A press on a row of the staff list
+  opens the card, also while you hold something. With `DISCONNECTED` nothing in the room moves, so nothing falls out.
 - **Small habits mean nothing:** ears twitch, tails flick, a cat stretches after ten minutes of work or more once that work is
   over, and those at their desks look to the door when somebody knocks. A working cat keeps typing through all of it.
 - **Click a cat** or its desk for its card. By keyboard: Tab to the cats, arrow keys from one to the next, Enter to open,
@@ -33,8 +39,9 @@ What the [README](../README.md) leaves out: every mark in the room, the tall vie
   first. A press on a row goes to that cat and opens its card. Arrow keys go from row to row.
 - **Sound** is off until you switch it on. Then a knock says that a cat starts waiting for you, also when the tab is in the
   background. Two notes up: one is answered, or done. Two notes down: one failed. The Key has a second set, **Cat**: a meow, a
-  short rising trill for answered, a purr for done, a small falling mew for failed. Nothing else makes a sound, and several at
-  once make one. The sample run sounds too. After a reload the browser stays silent until your first click on the page, and
+  short rising trill for answered, a purr for done, a small falling mew for failed. Several at once make one. The vending machines are the only other thing you hear, and
+  only when you press them: a soft clunk, and in the set **Cat** small bites from the cat that got something. Both are quieter than the four, and
+  stay silent when one of the four has just sounded or is about to. The sample run sounds too. After a reload the browser stays silent until your first click on the page, and
   the switch says so.
 - **Tour** shows the room in ten steps, on the sample run. **Connect** shows what is connected.
 
@@ -153,7 +160,7 @@ marks as coming from another site gets no answer beyond the page's files, also w
 State colours and marks are the ones the engine uses. The five bright colours always mean a state. Helpers' names show
 when you go closer to a team; the leads' and those at your door always show.
 
-**Decoration, meaning nothing:** the bubbles in the pantry, who talks to whom there and who stands at a machine, the plant, the card drawers, the lettering on the wall, windows, mugs, the worn
+**Decoration, meaning nothing:** the bubbles in the pantry, who talks to whom there and who stands at a machine, what a cat eats or drinks and the heart beside it, the plant, the card drawers, the lettering on the wall, windows, mugs, the worn
 boards, the big empty chair in your office. The wall clock tells the computer's real time. Blinking, looking about, washing, tail movements and the front
 cat tapping at the door are resting movements. How fast a cat types says nothing about how much is being done.
 
@@ -257,7 +264,7 @@ states, and yellow is largest, so that the queue is seen first. All colours are 
 | `public/sample.js` | The made-up run |
 | `public/door.js`, `door.css` | Cat CCTV |
 | `public/share.js` | The picture to share |
-| `public/sound.js` | What is worth a sound, and the two sets of sounds, made in code |
+| `public/sound.js` | What is worth a sound, the two sets of sounds and the two of the vending machines, made in code |
 | `public/office.js`, `nav.js` | Who sits where, who walks where, and the ways round furniture and other cats |
 | `public/cat.js`, `desk.js`, `room.js`, `shapes.js`, `theme.js` | What things look like |
 | `public/labels.js`, `main.js`, `index.html`, `style.css` | Words over the picture, camera, page |
@@ -272,7 +279,7 @@ In the repository only, not in the downloads:
 |---|---|
 | `tools/check-walks.mjs`, `headless.mjs` | Runs the room without a browser and measures every cat at every step, in the sample run and with a full house |
 | `tools/check.mjs`, `check-connect.mjs` | Checks of the rules, the staff list, that the page leads nowhere else, the sample, the server, the settings, the guard, the engine, the archives and the launcher of this system. They use ports 58475 to 58477 and 58492, and temporary folders, and compare your real settings files before and after |
-| `tools/check-page.mjs` | Measures the tall view in a browser: no word where a clip is covered, the source label always in the frame, no ticket on YOU, no card on its cat. And that sounds are made only when switched on, and in a hidden tab too, that the wait clock is right after a reload, that the Key fits every window, and where the keyboard is. And Cat CCTV, the picture in both formats, the way back to the whole office, and that the two buttons on the room cover nothing. Part of the checks; left out where there is no Chrome or Edge |
+| `tools/check-page.mjs` | Measures the tall view in a browser: no word where a clip is covered, the source label always in the frame, no ticket on YOU, no card on its cat. And that sounds are made only when switched on, and in a hidden tab too, that the wait clock is right after a reload, that the Key fits every window, and where the keyboard is. And Cat CCTV, the picture in both formats, the way back to the whole office, and that the two buttons on the room cover nothing. And the vending machines, by mouse, finger and keyboard. Part of the checks; left out where there is no Chrome or Edge |
 | `tools/check-try.mjs` | Packs `bin/try.mjs` as npm would and runs it, without a network. Left out where there is no npm |
 | `tools/standin.mjs` | A made-up engine for the checks and the pictures |
 | `shots/` | Pictures of the sample run. The two in the README are in the downloads too |
@@ -304,7 +311,7 @@ In the repository only, not in the downloads:
   Claude Code's status line or tmux. All of it was tried with made-up sessions, the figures also with the real engine and made-up signals.
 - Cat CCTV on a real desktop. It opened in headless Chrome, where nobody can see whether it stays on top. In Edge, Firefox and Safari it was not
   tried; the ordinary window was tried in Chrome with the other kind taken away.
-- How the sounds sound on other computers. The cat was listened to on one.
+- How the sounds sound on other computers. The cat was listened to on one. The clunk and the bites of the vending machines were measured, not listened to.
 - The checks for 1.1 on Linux and macOS. Those for 1.0.0 passed on GitHub on all three systems.
 - A screen reader. Names, roles and keyboard were checked by script only.
 - Any browser other than headless Chrome, a phone, a touch screen, a slower computer, and a run of many hours.

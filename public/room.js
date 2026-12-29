@@ -1,8 +1,8 @@
 // The room: a small old public office. Plaster walls with a painted lower half, oak, petrol paint, and in the
 // foreground the one door everybody has to queue at: yours. Few things stand about, on purpose.
 import * as THREE from 'three';
-import { part, mesh, merge, box, soft, ball, rod, cone, canvasTexture, contactShadow, seeded } from './shapes.js';
-import { PAINT } from './theme.js';
+import { part, mesh, merge, box, soft, ball, rod, cone, canvasTexture, contactShadow, seeded, good } from './shapes.js';
+import { PAINT, TREATS } from './theme.js';
 
 export const DOOR = { x: -7.35, z: 6.0, yaw: 0.35 };             // your door, turned a little towards the queue
 const n = { x: Math.sin(DOOR.yaw), z: Math.cos(DOOR.yaw) }, along = { x: Math.cos(DOOR.yaw), z: -Math.sin(DOOR.yaw) };
@@ -78,29 +78,25 @@ function doorway(width, height, { leaf, frame, inside, thick = 0.14, panes = fal
 
 // A machine with things a cat would want, all of them made up. It stands with its back at z = 0; its light is a plain warm white,
 // as no colour of a state may glow here. All that is not light is one shape.
-function machine(x, kind, out, light) {
-  const c = kind === 'snacks' ? PAINT.snacks : PAINT.drinks, W = 1.28, H = 1.98, D = 0.72, F = 0.1 + D, put = (g, colour, at, turn, size) => out.push(part(g, colour, [x + at[0], at[1], at[2]], turn, size));
+// Each stands on its own, as it rattles when it is pressed.
+function machine(kind) {
+  const out = [], light = [], c = kind === 'snacks' ? PAINT.snacks : PAINT.drinks, W = 1.28, H = 1.98, D = 0.72, F = 0.1 + D, put = (g, colour, at, turn, size) => out.push(part(g, colour, at, turn, size));
   put(soft(W, H, D, 0.05), c, [0, H / 2 + 0.05, 0.1 + D / 2]); put(box(W - 0.12, 0.1, D - 0.1), PAINT.petrolDeep, [0, 0.05, 0.1 + D / 2]);
-  put(box(0.94, 1.2, 0.03), PAINT.petrolDeep, [-0.1, 0.98, F]); light.push(part(new THREE.PlaneGeometry(0.86, 1.12), '#FFF3D6', [x - 0.1, 0.98, F + 0.018]));
+  put(box(0.94, 1.2, 0.03), PAINT.petrolDeep, [-0.1, 0.98, F]); light.push(part(new THREE.PlaneGeometry(0.86, 1.12), '#FFF3D6', [-0.1, 0.98, F + 0.018]));
   // what it is for, over the glass: a fish, or a mug with a paw's print
-  light.push(part(new THREE.PlaneGeometry(1.1, 0.25), '#FFF3D6', [x, 1.79, F + 0.004]));
+  light.push(part(new THREE.PlaneGeometry(1.1, 0.25), '#FFF3D6', [0, 1.79, F + 0.004]));
   if (kind === 'snacks') { put(ball(1, 1), c, [-0.04, 1.79, F + 0.01], [0, 0, 0], [0.19, 0.075, 0.02]); put(cone(0.09, 0.13, 3), c, [0.19, 1.79, F + 0.01], [0, 0, Math.PI / 2], [1, 1, 0.2]); put(ball(0.016, 1), PAINT.paper, [-0.14, 1.80, F + 0.03]); }
   else { put(box(0.2, 0.17, 0.02), c, [-0.02, 1.785, F + 0.01]); put(new THREE.TorusGeometry(0.05, 0.016, 6, 12), c, [0.1, 1.79, F + 0.01]); put(ball(0.035, 1), PAINT.paper, [-0.02, 1.765, F + 0.02], [0, 0, 0], [1.2, 0.9, 0.4]); for (const k of [-1, 0, 1]) put(ball(0.015, 1), PAINT.paper, [-0.02 + k * 0.04, 1.82 - Math.abs(k) * 0.012, F + 0.025]); }
-  // four shelves
-  for (let j = 0; j < 4; j++) { const y = 0.47 + j * 0.28; put(box(0.88, 0.02, 0.1), PAINT.petrol, [-0.1, y, F + 0.05]);
-    for (let i = 0; i < 4; i++) { const at = -0.42 + i * 0.213, z = F + 0.06, tone = (kind === 'snacks' ? ['#D98A4A', '#7E9BB5', '#C9A15A', '#B77F9A'] : ['#C98B5A', '#7FA8A0', '#E4DCC8', '#8C7BA6'])[(i + j) % 4];
-      if (kind === 'snacks') {
-        if (j === 3) { put(ball(1, 1), tone, [at, y + 0.08, z], [0, 0, 0], [0.075, 0.04, 0.025]); put(cone(0.04, 0.06, 3), tone, [at + 0.08, y + 0.08, z], [0, 0, Math.PI / 2], [1, 1, 0.5]); }      // a dried fish
-        else if (j === 2) { put(rod(0.07, 0.07, 0.07, 12), tone, [at, y + 0.045, z]); put(rod(0.055, 0.055, 0.008, 12), PAINT.paper, [at, y + 0.084, z]); }      // a tin
-        else if (j === 1) { put(ball(1, 1), tone, [at, y + 0.055, z], [0, 0, 0], [0.075, 0.045, 0.04]); for (const s of [-1, 1]) put(ball(0.02, 1), tone, [at - 0.045, y + 0.1, z + s * 0.02]); put(box(0.07, 0.01, 0.01), tone, [at + 0.09, y + 0.05, z]); }      // a sugar mouse
-        else { put(soft(0.13, 0.17, 0.05, 0.02), tone, [at, y + 0.095, z]); put(ball(1, 0), PAINT.paper, [at, y + 0.095, z + 0.03], [0, 0, 0], [0.04, 0.025, 0.008]); }      // a bag of crunchies
-      } else if (j === 0 || j === 3) { put(box(0.11, 0.13, 0.08), tone, [at, y + 0.075, z]); put(cone(0.078, 0.06, 4), PAINT.paper, [at, y + 0.165, z], [0, Math.PI / 4, 0]); }      // a carton of milk
-      else { put(rod(0.045, 0.05, 0.13, 10), tone, [at, y + 0.075, z]); put(rod(0.018, 0.035, 0.05, 8), tone, [at, y + 0.165, z]); put(rod(0.02, 0.02, 0.018, 8), PAINT.petrolDeep, [at, y + 0.195, z]); }      // a bottle
-    } }
+  // four shelves, one for each thing it holds, in several colours
+  const holds = TREATS.filter(t => t.from === kind), tones = kind === 'snacks' ? ['#D98A4A', '#7E9BB5', '#C9A15A', '#B77F9A'] : ['#C98B5A', '#7FA8A0', '#E4DCC8', '#8C7BA6'];
+  for (let j = 0; j < 4; j++) { const y = 0.48 + j * 0.28; put(box(0.88, 0.02, 0.1), PAINT.petrol, [-0.1, y - 0.01, F + 0.05]);
+    for (let i = 0; i < 4; i++) for (const g of good(holds[3 - j].id, tones[(i + j) % 4])) out.push(g.translate(-0.42 + i * 0.213, y, F + 0.06)); }
   // buttons, a slot, and the flap where it comes out
   put(box(0.15, 0.3, 0.02), PAINT.petrolDeep, [0.5, 1.2, F]); for (let k = 0; k < 6; k++) put(ball(0.02, 0), PAINT.paper, [0.47 + (k % 2) * 0.06, 1.28 - Math.floor(k / 2) * 0.075, F + 0.015]);
   put(box(0.04, 0.1, 0.02), '#D8B35E', [0.5, 0.95, F]); put(box(0.7, 0.16, 0.03), PAINT.petrolDeep, [-0.1, 0.22, F]);
+  const o = new THREE.Group(); o.add(mesh(out), new THREE.Mesh(merge(light), new THREE.MeshBasicMaterial({ vertexColors: true }))); return o;
 }
+export const MACHINES = ['snacks', 'drinks'], RATTLE = 0.5;
 
 // your office from outside: a front with the door in it and YOU over it. The room has it, and so has Cat CCTV
 export function yourFront() {
@@ -175,7 +171,7 @@ export class Room {
     this.runEnd = mesh([part(box(0.1, 0.024, 1.5), PAINT.runnerEdge, [0, 0.0145, 0])], { cast: false }); o.add(this.runEnd);
 
     // the pantry: tiles on the floor, two machines, a bin and its name on the wall; as a side room it has a floor and a wall of its own
-    const P = plan.pantry, nook = this.nook = new THREE.Group(), things = [], light = [], pw = P.x1 - P.x0, mid = (P.x0 + P.x1) / 2; o.add(nook);
+    const P = plan.pantry, nook = this.nook = new THREE.Group(), things = [], pw = P.x1 - P.x0, mid = (P.x0 + P.x1) / 2; o.add(nook);
     const tiles = canvasTexture(256, 256, (g, s) => { g.fillStyle = PAINT.tile; g.fillRect(0, 0, s, s); g.fillStyle = PAINT.tileDark; for (const [x, y] of [[0, 0], [1, 1]]) g.fillRect(x * s / 2, y * s / 2, s / 2, s / 2); g.strokeStyle = 'rgba(60,60,50,.18)'; g.lineWidth = 3; for (const k of [0, 0.5, 1]) { g.beginPath(); g.moveTo(k * s, 0); g.lineTo(k * s, s); g.moveTo(0, k * s); g.lineTo(s, k * s); g.stroke(); } });
     tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping; tiles.repeat.set(pw / 1.3, P.depth / 1.3);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(pw, P.depth).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tiles })); ground.position.set(mid, 0.008, P.depth / 2); ground.receiveShadow = true; ground.userData.own = true; nook.add(ground);
@@ -183,9 +179,9 @@ export class Room {
       nook.add(mesh([part(box(pw, 0.32, P.depth + 0.2), PAINT.petrol, [mid + 0.18, -0.177, P.depth / 2 - 0.05])]));
       things.push(part(box(pw + 0.1, HALF, 0.2), PAINT.dado, [mid + 0.05, HALF / 2, -0.1]), part(box(pw + 0.1, H - HALF, 0.2), PAINT.wall, [mid + 0.05, (H + HALF) / 2, -0.1]), part(box(pw + 0.1, 0.055, 0.25), PAINT.petrol, [mid + 0.05, HALF, -0.095]), part(box(pw + 0.1, 0.13, 0.25), PAINT.petrol, [mid + 0.05, 0.065, -0.095]), part(box(pw + 0.1, 0.05, 0.22), PAINT.petrol, [mid + 0.05, H + 0.025, -0.1]));
     } else things.push(part(box(0.07, 0.012, P.depth), PAINT.oakDeep, [P.x1, 0.006, P.depth / 2]), part(box(pw, 0.012, 0.07), PAINT.oakDeep, [mid, 0.006, P.depth]));
-    machine(P.machines[0], 'snacks', things, light); machine(P.machines[1], 'drinks', things, light);
+    this.machines = MACHINES.map((kind, i) => { const o = machine(kind); o.position.x = P.machines[i]; o.userData.rattle = 0; return o; });
     things.push(part(rod(0.17, 0.14, 0.5, 12), PAINT.petrol, [P.bin, 0.25, 0.32]), part(rod(0.18, 0.18, 0.04, 12), PAINT.petrolDeep, [P.bin, 0.52, 0.32]));
-    this.nookWall = new THREE.Group(); nook.add(this.nookWall); this.nookWall.add(mesh(things), new THREE.Mesh(merge(light), new THREE.MeshBasicMaterial({ vertexColors: true })));
+    this.nookWall = new THREE.Group(); nook.add(this.nookWall); this.nookWall.add(mesh(things), ...this.machines);
     for (const x of P.machines) { const s = contactShadow(1.9, 1.5); s.position.set(x, 0.021, 0.55); nook.add(s); }
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), letters('PANTRY', 1.9, 0.36, { ink: PAINT.petrol, size: 0.86, spacing: 0.10 })); plate.position.set(P.sign, 2.42, 0.012); plate.userData.own = true; this.nookWall.add(plate);
 
@@ -216,6 +212,7 @@ export class Room {
     this.leftPart.scale.z = d - 0.02; this.leftPart.position.z = m - 0.01;
   }
   update(dt, waiting, answered, staffBusy, camera, calm = false) {
+    for (const m of this.machines) if (m.userData.rattle) { const left = m.userData.rattle = Math.max(0, m.userData.rattle - dt), by = calm ? 0 : left / RATTLE; m.rotation.z = Math.sin(left * 62) * 0.022 * by; m.position.y = Math.abs(Math.sin(left * 41)) * 0.03 * by; }
     this.want ??= this.back;
     if (Math.abs(this.want - this.back) > 0.01) { this.back += (this.want - this.back) * Math.min(1, dt * 3.2); this.place(); }
     else if (this.back !== this.want) { this.back = this.want; this.place(); }

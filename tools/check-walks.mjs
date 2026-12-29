@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { Office, WIDE, TALL } from './headless.mjs';
 import { arrange, LIMITS, bundles } from '../public/model.js';
 import { sampleState, LENGTH, KEEP, REST } from '../public/sample.js';
-import { GINGER } from '../public/theme.js';
+import { GINGER, TREATS, treatArt } from '../public/theme.js';
 
 const STEP = 1 / 30;
 const BODY = 0.72;      // a cat of size 1 is about this wide. The middles of two cats may never be nearer than that
@@ -242,7 +242,39 @@ async function wordless() {
   const was = document.createElement, used = []; let canvases = 0;
   const pen = new Proxy({}, { get: (_, k) => (k === Symbol.toPrimitive ? undefined : (...a) => { used.push(String(k)); return pen; }), set: () => true });
   document.createElement = () => (canvases++, { getContext: () => pen, width: 0, height: 0 });
-  try { const { bubble, TALKS } = await import('../public/shapes.js?talk'); canvases = 0; used.length = 0; for (let i = 0; i < TALKS; i++) { const from = used.length; bubble(i); assert(used.length > from + 8, 'an empty bubble'); } assert.equal(canvases, TALKS); assert(!used.some(k => /text|image/i.test(k)), 'letters in a bubble: ' + used.filter(k => /text|image/i.test(k))); return TALKS; } finally { document.createElement = was; }
+  try { const { bubble, TALKS: chat, GLAD } = await import('../public/shapes.js?talk'), TALKS = chat + 1; assert.equal(GLAD, chat, 'the heart is talked about, or is not there'); canvases = 0; used.length = 0; for (let i = 0; i < TALKS; i++) { const from = used.length; bubble(i); assert(used.length > from + 8, 'an empty bubble'); } assert.equal(canvases, TALKS); assert(!used.some(k => /text|image/i.test(k)), 'letters in a bubble: ' + used.filter(k => /text|image/i.test(k))); return TALKS; } finally { document.createElement = was; }
+}
+// The machines: one press, one thing, of that machine's kind, and any of them. And a gift: the same sample run twice, once with
+// something for everybody again and again, and everything that tells about a session has to be the same at every step.
+function machines(ok) {
+  assert.equal(new Set(TREATS.map(t => t.name)).size, 8); for (const t of TREATS) { assert(!/<text|<image|href|url\(/.test(treatArt(t)), t.id + ' is not drawn as code'); assert(!/\d|[A-Z]/.test(t.name), 'a name that could be a brand: ' + t.name); }
+  for (const plan of [WIDE, TALL]) {
+    const office = new Office(false, plan), got = [], nook = office.room.nook, empty = nook.children.length; office.landed = t => got.push(t); const run = s => { for (let t = 0; t < s; t += STEP) office.update(STEP, null); };
+    run(0.5); for (const [i, kind] of ['snacks', 'drinks'].entries()) {
+      const seen = new Set(); for (let k = 0; k < 40; k++) { const said = office.press(i, () => (k % 40) / 40); assert.equal(nook.children.length, empty + 1, 'more than one thing falls'); assert(got.length === 0, 'it is in your hand before it has fallen'); run(1); assert.deepEqual(got.splice(0).map(t => t.id), [said.id], 'one press, one thing'); assert.equal(said.from, kind); assert.equal(nook.children.length, empty); seen.add(said.id); }
+      assert.equal(seen.size, 4, 'some of it never falls'); for (const edge of [0, 0.9999999, 1]) assert.equal(office.press(i, () => edge).from, kind); assert(office.room.machines[i].userData.rattle > 0); run(1); got.length = 0; assert.equal(office.room.machines[i].rotation.z, 0, 'it stays askew');
+    }
+    office.press(0); run(0.2); office.press(1); run(1); assert.deepEqual(got.splice(0).map(t => t.from), ['drinks'], 'pressed again: only the last one'); office.press(0); office.takeBack(); run(1); assert.equal(got.length, 0); assert.equal(office.falling, null);
+    const by = {}; for (let k = 0; k < 4000; k++) { const t = office.press(k % 2); by[t.id] = (by[t.id] ?? 0) + 1; } office.takeBack(); assert(Object.values(by).every(n => n > 380 && n < 620), 'not by chance: ' + JSON.stringify(by));
+  }
+  ok('the machines: one press lets one thing fall, a snack or a drink as the machine says, each of the eight about as often; pressed again, only the last one');
+  let gifts = 0; const states = new Set();
+  for (const plan of [WIDE, TALL]) {
+    const pair = [0, 1].map(() => { const o = new Office(false, plan); o.minRows = plan.back.length; o.settled = true; return o; }), size = o => { let n = 0; o.object.traverse(() => n++); return n; };
+    const tells = o => JSON.stringify([[...o.cats].map(([id, a]) => [id, a.node, a.status, a.phase, a.mode, a.x, a.y, a.z, a.yaw, a.goal?.key, a.at?.key, a.cat.closed.visible && a.status === 'done', a.cat.wide.visible]), o.queue, o.waiting, [...o.pantry], o.trips, o.visit, [...o.desks].map(([id, d]) => [id, d.desk.status, d.x, d.z]), o.rows, o.version]);
+    for (let t = 0, n = 0; t < LENGTH; t += STEP, n++) {
+      if (n % 3 === 0) { const s = sampleState(t, 1e12); for (const o of pair) o.show(arrange(s, s.now, new Set(o.desks.keys()), { ...LIMITS, keep: KEEP, rest: REST }, new Set(o.pantry.keys()))); }
+      if (n % 60 === 30 && t < LENGTH - 6) { pair[1].press(n % 2); let i = n / 30 | 0; for (const [id, a] of pair[1].cats) { assert(pair[1].give(id, TREATS[i++ % 8])); states.add(a.status); gifts++; } }
+      for (const o of pair) o.update(STEP, null);
+      assert.equal(tells(pair[1]), tells(pair[0]), `${plan.name}, second ${t.toFixed(1)}: a gift has changed something`);
+      // the first at the door goes on knocking, with the paw it knocks with, and whoever sits keeps its other paw where it was
+      for (const [id, a] of pair[1].cats) if (a.mode === 'wait' || a.mode === 'type') { const b = pair[0].cats.get(id).cat.now; assert.deepEqual(a.cat.now.fr, b.fr, a.mode + ' stops for a gift'); }
+    }
+    assert.equal(pair[1].treats.size, 0, 'somebody never finishes'); assert.equal(size(pair[1]), size(pair[0]), 'something is left behind');
+    const one = pair[1], any = [...one.cats.keys()][0]; if (any) { one.give(any, TREATS[0]); one.give(any, TREATS[5]); assert.equal(one.treats.size, 1, 'two things at one mouth'); one.clear(); assert.equal(one.treats.size, 0); } assert.equal(one.give('nobody', TREATS[0]), false);
+  }
+  assert.deepEqual([...states].sort(), ['done', 'failed', 'idle', 'waiting', 'working']);
+  ok(`${gifts} gifts to cats in every state, in both plans: at every step each session, place, queue, desk and count is the same as in a run without them; whoever knocks goes on knocking, whoever types goes on typing`);
 }
 const fine = (s, name) => {
   assert(s.near >= BODY, `${name}: ${s.near.toFixed(2)} apart: ${s.who}`); assert(!s.furniture, `${name}: in the furniture: ${s.furniture?.[0]}`); assert.equal(s.late, 0, `${name}: somebody never arrived`);
@@ -250,7 +282,7 @@ const fine = (s, name) => {
 
 export async function walks(ok) {
   const [a, b] = [await outOfTheWay(WIDE), await outOfTheWay(TALL)]; ok(`the pantry covers neither YOU, a ticket, a place in the queue, a desk nor a lead's name: ${a + b} lines of sight in both plans`); ok(`${await wordless()} pictures in the bubbles, painted without one letter`);
-  pantries(ok);
+  machines(ok); pantries(ok);
   for (const plan of [WIDE, TALL]) {
     const sample = sampleWalk(2, plan); fine(sample, plan.name + ' sample');
     ok(`${plan.name} plan, the sample run twice: no cat ever in another, in a desk or in the plant (never nearer than ${sample.near.toFixed(2)}, a cat is ${BODY} wide)`);

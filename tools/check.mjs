@@ -365,5 +365,19 @@ async function sound() {
   ok('sound: off until switched on; a knock, an answer, an end and a failure are heard once each, old news never; 40 events at once make one sound and one more after it');
 }
 
-rules(); marks(); paper(); name(); release(); traces(); await sound(); await door(); await facts(); await line(); await own(); card(); list(); alone(); names(); pantry(); sample(); await (await import('./check-walks.mjs')).walks(ok); await server(); await connectChecks(); await (await import('./check-page.mjs')).pageChecks(ok);
+// the two sounds of the pantry: only with the switch on, the cat's only with the cat's voice, and never in the way of one of the four
+async function toys() {
+  let made = 0, cut = 0; const node = () => new Proxy(() => {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'disconnect' ? () => { cut++; } : node()), set: () => true, apply: () => node() });
+  const fake = () => ({ state: 'running', sampleRate: 100, currentTime: 0, destination: {}, createGain: node, createOscillator: () => { made++; return node(); }, createBiquadFilter: node, createBufferSource: node, createBuffer: () => ({ getChannelData: () => [] }) }), what = s => [s.last, s.next, s.timer, [...s.played]], heard = f => { made = 0; const said = f(); assert.equal(said, made > 0, 'it says it sounded, or the reverse'); return said; };
+  const off = new Sound({ context: () => assert.fail('a toy makes sound while it is off') }); assert.deepEqual([off.toy('drop'), off.toy('yum'), off.ctx], [false, false, null]);
+  const s = new Sound({ context: fake }); s.set(true); await sleep(5); const was = what(s);
+  assert.deepEqual([heard(() => s.toy('drop', 1e6)), heard(() => s.toy('yum', 1e6))], [true, false], 'the notes have no voice for a bite'); s.voice = 'cat'; assert.deepEqual([heard(() => s.toy('drop', 1e6)), heard(() => s.toy('yum', 1e6))], [true, true]);
+  assert.deepEqual(what(s), was, 'a toy counts as a sound about a session');      // so it delays none and is remembered nowhere
+  cut = 0; s.tell('knock', 1e6 + 1); assert.deepEqual([s.played, s.last, cut], [['knock'], 1e6 + 1, 1], 'a knock right after a toy waits for it, or lies on it');
+  assert.equal(heard(() => s.toy('drop', 1e6 + 900)), false, 'a toy lies on a knock'); assert.equal(heard(() => s.toy('yum', 1e6 + 1300)), true); const last = s.last; s.tell('done', 1e6 + 1310); assert(s.timer !== null && s.next === 'done' && s.last === last); assert.equal(heard(() => s.toy('drop', 1e6 + 1400)), false, 'a toy just before a sound that is due');
+  s.set(false); assert.equal(heard(() => s.toy('drop', 2e6)), false);
+  ok('the two toy sounds: silent with Sound off, the bites only in the cat\'s voice; none lies on, delays or outlasts a sound about a session, which comes at once and cuts them off');
+}
+
+rules(); marks(); paper(); name(); release(); traces(); await sound(); await toys(); await door(); await facts(); await line(); await own(); card(); list(); alone(); names(); pantry(); sample(); await (await import('./check-walks.mjs')).walks(ok); await server(); await connectChecks(); await (await import('./check-page.mjs')).pageChecks(ok);
 console.log('all checks passed');

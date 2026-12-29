@@ -6,7 +6,7 @@ import { Labels } from './labels.js';
 import { arrange, LIMITS, PAPER, tokenText } from './model.js';
 import { sampleState, sampleFigures, LENGTH, KEEP, REST, HOLD } from './sample.js';
 import { STATUS, APPS, glyph } from './theme.js';
-import { Card, Staff } from './card.js';
+import { Card, Staff, Hand } from './card.js';
 import { Connect } from './connect.js';
 import { Tour } from './tour.js';
 import { Door, canFloat } from './door.js';
@@ -155,7 +155,7 @@ const arranged = () => arrange(state, now(), seated(), mode === 'sample' ? sampl
 function start(next, at = 0) {      // at: the second of the sample run to begin with, everyone in place
   share.close(); live?.close(); live = null; mode = next; state = null; latest = null; up = false; lostAt = null; everUp = false;
   office.minRows = mode === 'sample' ? office.plan.back.length : 1;      // the sample keeps the long room throughout
-  card.close(); clearTimeout(lostTimer); lostTimer = null;
+  card.close(); hand.drop(); clearTimeout(lostTimer); lostTimer = null;
   office.long = mode === 'sample' ? 40 : 600;      // the sample's minute is short, and so is its long task
   office.clear(); office.t = 0; lastKey = ''; ear?.forget();
   if (mode === 'sample') { Object.assign(run, { base: Date.now() - at * 1000, t: at, lap: 0, hold: false, extra: 0 }); office.settled = !at; }
@@ -195,7 +195,7 @@ function arrangeNow() {
 const label = () => (lost() ? 'DISCONNECTED' : mode === 'sample' ? 'SAMPLE' : up && state ? 'LIVE' : 'CONNECTING');
 function words() {
   const src = $('source'); src.className = label().toLowerCase(); src.lastElementChild.textContent = label();
-  document.body.classList.toggle('lost', lost());
+  document.body.classList.toggle('lost', lost()); if (lost()) hand.drop();
   $('lost').hidden = !lost() || sheet.open;
   // an engine that stays away: say what to do, once for each time it goes
   if (!lost()) { clearTimeout(lostTimer); lostTimer = null; if (sheet.open && sheet.why === 'lost') sheet.close(); }
@@ -220,7 +220,7 @@ function words() {
 fetch('/sign').then(r => (r.ok ? r.json() : null)).then(r => { if (typeof r?.sign === 'string' && r.sign) { office.setSign(r.sign.slice(0, 40)); dirty = true; if (held) draw(); } }).catch(() => {});
 $('marks').innerHTML = Object.keys(STATUS).map(s => `<span>${glyph(s)}${s === 'waiting' ? 'waiting for you' : s}</span>`).join('') +
   '<hr>' + Object.entries(APPS).map(([k, name]) => `<span><i class="plate ${k}"></i>runs in ${name}</span>`).join('') + '<small>On the front of its desk, and in words on its card or ticket</small><hr>' +
-  `<span class="heard"><b>Paper on a desk</b>: tokens that session has used, also those read from a cache. One bundle: up to ${tokenText(PAPER[0]).slice(6)}. Each one more: ten times as many, up to five</span><small>No paper: no figure yet</small><hr><span class="heard"><b>Rug and collar</b>: the same project always has the same</span><span class="heard"><b>Cat CCTV</b>: your door as it is now, in a small window</span><span class="heard"><b>Pantry</b>: a cat in it is idle: its turn is over, and it is ready for your next prompt. The bubbles are only for fun</span>` + '<hr><small>Press S for the staff list</small>';
+  `<span class="heard"><b>Paper on a desk</b>: tokens that session has used, also those read from a cache. One bundle: up to ${tokenText(PAPER[0]).slice(6)}. Each one more: ten times as many, up to five</span><small>No paper: no figure yet</small><hr><span class="heard"><b>Rug and collar</b>: the same project always has the same</span><span class="heard"><b>Cat CCTV</b>: your door as it is now, in a small window</span><span class="heard"><b>Pantry</b>: a cat in it is idle: its turn is over, and it is ready for your next prompt. The bubbles are only for fun</span><span class="heard"><b>Vending machines</b>: press one, then click a cat to give it what falls out. That is only for fun too</span>` + '<hr><small>Press S for the staff list</small>';
 $('key').lastElementChild.insertAdjacentHTML('beforeend', '<small id="credit">© 2026 @waitingonthecat · MIT</small>');
 // ---- sound --------------------------------------------------------------------------------------------------
 // Off until it is switched on. An office that was started before it had sound has no such file: then there is no switch.
@@ -257,7 +257,7 @@ $('view').addEventListener('dblclick', e => {
   ray.setFromCamera(new THREE.Vector2(e.clientX / frame.w * 2 - 1, 1 - e.clientY / frame.h * 2), camera);
   const at = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
   if (!at) return;
-  if (card.hit(e.clientX, e.clientY)) return;      // that was meant for the cat
+  const on = card.under(e.clientX, e.clientY); if (on.id || on.machine !== undefined) return;      // that was meant for the cat, or the machine
   for (const [id, t] of office.teams) { const p = t.group.position; if (Math.abs(at.x - p.x) < 4.3 && Math.abs(at.z - p.z) < 3.5) return look('team', id); }
   const n = office.nook; if (at.x > n.x0 && at.x < n.x1 && at.z > n.z0 && at.z < n.z1) return look('pantry');
   look(at.z > 4 && at.x < office.plan.x1 ? 'door' : 'home');
@@ -265,7 +265,7 @@ $('view').addEventListener('dblclick', e => {
 
 // ---- the papers: a cat's card, the Connect panel, the tour ------------------------------------------------
 const redraw = () => { dirty = true; };
-const card = new Card({ office, labels, camera, redraw, state: () => state, now, mode: () => mode, lost,
+const card = new Card({ office, labels, camera, redraw, pick: id => { if (!hand.give(id)) card.open(id); }, state: () => state, now, mode: () => mode, lost,
   left: () => (sheet.open && !narrow() ? leftOf($('sheet')) : share.open && !narrow() ? leftOf($('share')) : 0), top: () => $('corners').getBoundingClientRect().bottom - 4, bottom: () => (tour.on ? $('tour').getBoundingClientRect().top + 2 : innerHeight),
   right: () => (staff.open && !narrow() ? $('staff').getBoundingClientRect().left : innerWidth), back: id => staff.focus(id),
   // in a tall picture the card lies at the bottom, so the camera goes where the cat is not under it, and back after
@@ -275,6 +275,7 @@ const card = new Card({ office, labels, camera, redraw, state: () => state, now,
     margins(); backTo ??= tour.on ? null : { ...view }; look('cat', id);
   },
   go: id => look('cat', id), there: id => view.kind === 'cat' && view.id === id && !moved });
+const hand = new Hand({ office, redraw, quiet: lost, sound: kind => { if (!held) sound?.toy?.(kind); }, spot: machine => spot({ machine }) });
 const staff = new Staff({ arranged: () => latest, labels, now, lost, lostAt: () => (state ? since(state.now, Date.now()) : ''), chosen: () => card.id, inRoom: n => n.inRoom && office.cats.has(n.id),
   go(id) { if (!office.cats.has(id)) return; if (narrow()) staff.close(); look('cat', id); card.open(id); },      // a narrow window has room for one of the two
   changed() { $('btnStaff').setAttribute('aria-pressed', staff.open); margins(); if (!moved) look(view.kind, view.id); dirty = true; } });
@@ -311,11 +312,11 @@ function picture(format) {
 }
 
 // where a cat or a desk is on the screen
-function spot({ cat, desk, desks, cats }) {
+function spot({ cat, desk, desks, cats, machine }) {
   if (desks || cats) { const all = (desks?.map(d => spot({ desk: d })) ?? cats.map(c => spot({ cat: c }))).filter(Boolean); return all.length ? { left: Math.min(...all.map(r => r.left)), right: Math.max(...all.map(r => r.right)), top: Math.min(...all.map(r => r.top)), bottom: Math.max(...all.map(r => r.bottom)) } : null; }
   const a = office.cats.get(cat), d = office.desks.get(desk);
-  if (!a && !d) return null;
-  const h = d ? d.desk.w / 2 + 0.12 : 0.5, box = d ? [d.x - h, d.x + h, 0, 1.55, d.z - 0.9, d.z + 0.5] : [a.x - h, a.x + h, 0, 1.15 * a.cat.size, a.z - h, a.z + h], p = new THREE.Vector3();
+  if (!a && !d && machine === undefined) return null;
+  const h = d ? d.desk.w / 2 + 0.12 : 0.5, mx = office.nook.machines[machine]?.x, mz = office.nook.z0, box = machine !== undefined ? [mx - 0.64, mx + 0.64, 0, 2.03, mz + 0.1, mz + 0.82] : d ? [d.x - h, d.x + h, 0, 1.55, d.z - 0.9, d.z + 0.5] : [a.x - h, a.x + h, 0, 1.15 * a.cat.size, a.z - h, a.z + h], p = new THREE.Vector3();
   let left = 1e9, right = -1e9, top = 1e9, bottom = -1e9;
   for (let i = 0; i < 8; i++) { p.set(box[i & 1], box[2 + (i >> 1 & 1)], box[4 + (i >> 2)]).project(camera); const x = (p.x + 1) / 2 * frame.w, y = (1 - p.y) / 2 * frame.h; left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y); }
   return { left, right, top, bottom };
@@ -326,14 +327,17 @@ let down = null;
 $('view').addEventListener('pointerdown', e => { down = e.isPrimary && e.button === 0 ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null; });
 $('view').addEventListener('pointerup', e => {
   if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6 || e.timeStamp - down.at > 700) return;
-  const id = card.hit(e.clientX, e.clientY);
-  id ? card.open(id) : card.close(); dirty = true;
+  const { id, machine } = card.under(e.clientX, e.clientY);
+  if (e.pointerType !== 'mouse') hand.follow(null);
+  if (machine !== undefined) { card.close(); hand.press(machine); } else if (id) { if (!hand.give(id)) card.open(id); } else card.close();
+  dirty = true;
 });
-$('view').addEventListener('pointermove', e => { if (!e.buttons) $('view').classList.toggle('over', e.pointerType === 'mouse' && !!card.hit(e.clientX, e.clientY)); });
+$('view').addEventListener('pointermove', e => { const mouse = e.pointerType === 'mouse'; hand.follow(mouse ? { x: e.clientX, y: e.clientY } : null); if (!e.buttons) { const on = mouse ? card.under(e.clientX, e.clientY) : {}; $('view').classList.toggle('over', !!on.id || on.machine !== undefined); } });
+$('view').addEventListener('pointerleave', () => hand.follow(null));
 addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented) return;
-  // what the keyboard is in goes first
-  if (sheet.open && $('sheet').contains(document.activeElement)) sheet.close(); else if (share.open && $('share').contains(document.activeElement)) share.close(); else if (card.id !== null) card.close(true); else if (staff.open) staff.close(true); else if (sheet.open) sheet.close(); else if (share.open) share.close(); else return;
+  // what you hold goes back first, whatever else is open, and that is all this press does; then what the keyboard is in
+  if (hand.putBack()) e.stopPropagation(); else if (sheet.open && $('sheet').contains(document.activeElement)) sheet.close(); else if (share.open && $('share').contains(document.activeElement)) share.close(); else if (card.id !== null) card.close(true); else if (staff.open) staff.close(true); else if (sheet.open) sheet.close(); else if (share.open) share.close(); else return;
   e.preventDefault();
 }, true);
 
@@ -376,11 +380,11 @@ function step(dt) {
 let arrangeEvery = 0, last = 0;
 function draw() {
   renderer.render(scene, camera);
-  if (drawn % 30 === 0 || held) labels.panels = [...document.querySelectorAll('header, #corners button, #key[open], .paper:not([hidden])')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }));
+  if (drawn % 30 === 0 || held) labels.panels = [...document.querySelectorAll('header, #corners button, #hand:not(:empty), #key[open], .paper:not([hidden])')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }));
   labels.close = frame.tall && !moved && (view.kind === 'cat' || view.kind === 'team');
   labels.floor = frame.tall && !moved && !labels.close ? paperTop() - 4 : Infinity;      // no ticket hangs lower; close to one cat the others' may run out of the picture
   labels.draw(office, camera, frame.w, frame.h, now());
-  card.draw(); tour.draw(); staff.draw(); if (moved) wayBack();
+  card.draw(); hand.draw(); tour.draw(); staff.draw(); if (moved) wayBack();
   dirty = false; drawn++;
 }
 // Half the usual frame rate is enough for cats; full rate only while the camera is being moved.
@@ -415,7 +419,7 @@ requestAnimationFrame(tick);
 // For the picture script only: hold the clock, run the sample to a moment, choose a view.
 window.__office = {
   seek(t) { held = true; start('sample'); for (let s = 0; s < t; s += 1 / 30) step(1 / 30); },
-  office, camera, controls, card, sheet, staff, tour, door, share, renderer,
+  office, camera, controls, card, hand, sheet, staff, tour, door, share, renderer,
   hold(on = true) { run.hold = on; },
   view(kind, name) { const id = name && [...office.cats].find(([, a]) => a.node.name === name)?.[0]; look(kind, id, true); office.update(1e-6, camera); draw(); return { ...renderer.info.render }; },
   get moving() { return !!glide; },

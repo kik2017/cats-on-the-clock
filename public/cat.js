@@ -108,10 +108,14 @@ export class Cat {
     this.pose = rest(); this.now = null; this.mode = 'idle'; this.step = 0; this.face = 0; this.place = -1;
   }
 
+  // What it was given is at its mouth, whatever its head does: a snack across it, a drink tipped towards it
+  hold(thing, drinks) { thing.scale.setScalar(1.7 / Math.sqrt(this.size)); thing.position.set(0, drinks ? -0.27 : -0.21, drinks ? 0.52 : 0.38); thing.rotation.set(drinks ? -0.75 : 0.15, 0, 0); this.head.add(thing); }
+
   // glance, over: how much of a look to the side, and how far; the paws go on with what they do.
   // mode: walk | type | idle | wait | sleep | fail | hop | stretch | chat (face: to whom; talks: it is its turn) | choose, at a machine. t: seconds. speed: ground speed while walking.
+  // treat: { left: 1 to 0, drinks } while it has something at its mouth. It lifts one paw to it, and goes on with what it does.
   // deskY: height of the desk top above this cat's feet, so paws and laptop meet whatever the cat's size.
-  update(dt, t, mode, { speed = 0, deskY = 0.3, deskZ = 0.44, face = 0, talks = false, glance = 0, over = 0, floorY = 0, calm = false } = {}) {
+  update(dt, t, mode, { speed = 0, deskY = 0.3, deskZ = 0.44, face = 0, talks = false, glance = 0, over = 0, floorY = 0, treat = null, calm = false } = {}) {
     const p = rest(), s = this.seed, sin = Math.sin, k = this.size;
     if (calm) t = 0;
     let eyes = 'open', sway = 0.18, swaySpeed = 1.3;
@@ -170,6 +174,11 @@ export class Cat {
       const beat = (t * 0.4 + s * 2.3) % 7;     // idle: sits, looks about; a resting animation and nothing else
       Object.assign(p, { look: 0.45 * sin(t * 0.35 + s * 6), nod: 0.02, tilt: 0.05 * sin(t * 0.5 + s) });
       if (beat < 1.3) { paw(p.fr, 0.10, 0.62 + 0.05 * sin(t * 7), 0.33); p.look = 0.1; p.nod = 0.30; p.tilt = -0.2; eyes = 'closed'; }
+    }
+    if (treat && !['walk', 'hop', 'stretch', 'sleep'].includes(mode)) {
+      const beat = calm ? 0 : sin(t * (treat.drinks ? 5 : 15)); p.nod += treat.drinks ? 0.03 * beat - (mode === 'wait' && !this.place ? 0 : 0.2) : 0.06 * beat;
+      const up = p.hipY + SPINE * sin(p.pitch) + p.headY, out = p.hipZ + SPINE * Math.cos(p.pitch) + p.headZ;
+      paw(p.fl, p.headX + 0.4 * sin(p.look) - 0.1, up - 0.25 - 0.3 * p.nod, out + 0.36 * Math.cos(p.look));
     }
     if (glance) { p.look += (over - p.look) * glance; p.nod += (-0.04 - p.nod) * glance; if (glance > 0.3) eyes = 'open'; }
     if (eyes === 'open' && !calm && (t * 0.9 + s * 3.1) % 4.2 < 0.14) eyes = 'closed';
