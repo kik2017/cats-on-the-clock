@@ -65,7 +65,7 @@ function doorway(width, height, { leaf, frame, inside, thick = 0.14, panes = fal
   return { object: o, hinge, open: 0, beyond };
 }
 
-// your office from outside: a front with the door in it and YOU over it. The room has it, and so has the door window
+// your office from outside: a front with the door in it and YOU over it. The room has it, and so has Cat CCTV
 export function yourFront() {
   const w = 4.0, yw = 1.42, yh = 1.95, yH = 2.12, HALF = 1.05, front = new THREE.Group();
   const q = [], side = (w - yw) / 2;

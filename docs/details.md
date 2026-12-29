@@ -5,15 +5,17 @@ What the [README](../README.md) leaves out: every mark in the room, the tall vie
 ## Using it
 
 - Drag to turn, wheel to zoom, right-drag to move. **Whole office** goes back to the home view, **Your door** goes to the
-  queue, and a double click on a team's rug goes to that team.
+  queue, and a double click on a team's rug goes to that team. Whenever less than the whole room is in the window, **Back to the
+  whole office** stands in its upper left corner.
 - **Names** switches the name plates off, for privacy on screen. State marks, clocks, tool names, and the Claude and Codex
   marks stay.
 - **Key** explains the state marks, the two tool marks, the paper and the sounds.
-- **Door window** shows your door alone: the cat at the front of the queue, how many wait, and the first one's clock. In Chrome and
+- **Cat CCTV** shows your door alone: the cat at the front of the queue, how many wait, and the first one's clock. In Chrome and
   Edge it stays on top of other programs. In other browsers it is an ordinary small window, and says that it cannot stay on top. Nobody
   waiting is a quiet door. It has the same `SAMPLE`, `LIVE` or `DISCONNECTED` label, and no name when **Names** is off. A click brings
-  the office forward; nothing can be answered in it. It closes with the office's page, and it makes no sound of its own.
-- **Picture** opens a paper with a preview, in two formats: 1600 by 900 and 1080 by 1920. **Save picture** gives the file to your
+  the office forward; nothing can be answered in it. The time in its corner is the time of day. It closes with the office's page,
+  and it makes no sound of its own.
+- **Take a photo**, just under the bar, opens a paper with a preview, in two formats: 1600 by 900 and 1080 by 1920. **Save picture** gives the file to your
   browser's downloads. The box for names is empty each time it opens. The lettering on your wall is on the picture too.
 - **The paper on a desk is data:** the tokens that session has used, also those read from a cache. One bundle is up to 100
   thousand, two up to 1 million, three up to 10 million, four up to 100 million, five more than that. No paper means no figure yet. The cat's card
@@ -52,10 +54,11 @@ plan made for one of the two rooms does not fit the other.
 
 | Figure | What it counts | Period |
 |---|---|---|
-| Sessions | Sessions you started that were heard from, themselves or through a helper | The last 12 hours, as the engine keeps them no longer |
+| Lead sessions | Sessions that no other session started. One counts when it, or anyone it started, was heard from | The last 12 hours, as the engine keeps them no longer |
+| Helpers they started | Everyone else, by the same rule: subagents, sessions started by a session, and helpers of helpers. A started session counts once it has shown up | The last 12 hours |
 | Times a cat queued | Every wait that began or went on today, also of helpers | Today, from midnight |
-| The longest wait | One wait, as far as it lies in today | Today |
-| Somebody was waiting | The time in which at least one cat waited. Waits at the same time are in it once | Today |
+| The longest wait of one cat | One wait, as far as it lies in today | Today |
+| Total time with a cat at my door | The time in which at least one cat waited. Waits at the same time are in it once. Left off when it reads the same as the longest wait | Today |
 
 - The picture says since when it was recording. The engine measures only while it runs, so with gaps the figures can be too low.
   How long the gaps were is on the picture as well.
@@ -162,7 +165,7 @@ cat tapping at the door are resting movements. How fast a cat types says nothing
 | Sessions passed on to the page | 2000, those that wait or work first |
 | Live pages at once | 50 in all, but only five or six in one browser: each holds a connection, and browsers make six to one address |
 | Looks of a project | 36: twelve pairs of colours, each with three rugs. Two projects can share one |
-| Door window | At most twelve pictures a second, none while nobody waits |
+| Cat CCTV | At most twelve pictures a second, none while nobody waits |
 | Sample run | 92 seconds, 17 cats, 4 teams, up to 3 at the door. Two Codex helpers under Claude leads, and one team all in Codex. Its desks are cleared sooner: done after 15 s, failed after 26 s |
 
 These are at the top of `public/model.js`, `public/sample.js` and `server.mjs`.
@@ -186,7 +189,7 @@ These are at the top of `public/model.js`, `public/sample.js` and `server.mjs`.
 - **A project is the folder a session began in,** by its name: capital letters do not count, nor where it lies. A worktree that Claude Code makes
   in `.claude/worktrees` counts as its project. If the office is started while a session is at work in a folder further down, it takes that one's name. A session
   whose folder is not known has a plain grey rug.
-- **The door window is one door and one cat,** not a second room, so the office stays as quick as it was.
+- **Cat CCTV is one door and one cat,** not a second room, so the office stays as quick as it was.
 - **The staff list has one row for each session, never two.** So those who wait stay in their team, in yellow, and their own list
   is one press away. Teams with someone waiting come first. The order changes only when a state does, not at every sign of life.
 - **The list lies on the right,** as your door is on the left, and the room makes place for it. In a narrow window it lies at the
@@ -242,7 +245,7 @@ states, and yellow is largest, so that the queue is seen first. All colours are 
 | `public/card.js`, `connect.js`, `tour.js`, `marks.js` | A cat's card, the staff list and the keyboard, the Connect panel and welcome, the tour, small shared things |
 | `public/model.js` | Which teams, desks and queue places are shown, and the rows of the staff list |
 | `public/sample.js` | The made-up run |
-| `public/door.js`, `door.css` | The door window |
+| `public/door.js`, `door.css` | Cat CCTV |
 | `public/share.js` | The picture to share |
 | `public/sound.js` | What is worth a sound, and the two sets of sounds, made in code |
 | `public/office.js`, `nav.js` | Who sits where, who walks where, and the ways round furniture and other cats |
@@ -259,7 +262,7 @@ In the repository only, not in the downloads:
 |---|---|
 | `tools/check-walks.mjs`, `headless.mjs` | Runs the room without a browser and measures every cat at every step, in the sample run and with a full house |
 | `tools/check.mjs`, `check-connect.mjs` | Checks of the rules, the staff list, that the page leads nowhere else, the sample, the server, the settings, the guard, the engine, the archives and the launcher of this system. They use ports 58475 to 58477 and 58492, and temporary folders, and compare your real settings files before and after |
-| `tools/check-page.mjs` | Measures the tall view in a browser: no word where a clip is covered, the source label always in the frame, no ticket on YOU, no card on its cat. And that sounds are made only when switched on, and in a hidden tab too, that the wait clock is right after a reload, that the Key fits every window, and where the keyboard is. And the door window, and the picture in both formats. Part of the checks; left out where there is no Chrome or Edge |
+| `tools/check-page.mjs` | Measures the tall view in a browser: no word where a clip is covered, the source label always in the frame, no ticket on YOU, no card on its cat. And that sounds are made only when switched on, and in a hidden tab too, that the wait clock is right after a reload, that the Key fits every window, and where the keyboard is. And Cat CCTV, the picture in both formats, the way back to the whole office, and that the two buttons on the room cover nothing. Part of the checks; left out where there is no Chrome or Edge |
 | `tools/check-try.mjs` | Packs `bin/try.mjs` as npm would and runs it, without a network. Left out where there is no npm |
 | `tools/standin.mjs` | A made-up engine for the checks and the pictures |
 | `shots/` | Pictures of the sample run. The two in the README are in the downloads too |
@@ -289,9 +292,9 @@ In the repository only, not in the downloads:
 - What Claude Code and Codex show when an entry points to a folder that is gone, or while the office is closed.
 - What is new in 1.1 with real sessions: the figures on a picture against a real day, the looks of real projects, the terminal line inside
   Claude Code's status line or tmux. All of it was tried with made-up sessions, the figures also with the real engine and made-up signals.
-- The door window on a real desktop. It opened in headless Chrome, where nobody can see whether it stays on top. In Edge, Firefox and Safari it was not
+- Cat CCTV on a real desktop. It opened in headless Chrome, where nobody can see whether it stays on top. In Edge, Firefox and Safari it was not
   tried; the ordinary window was tried in Chrome with the other kind taken away.
-- How the sounds sound. Their length, loudness and pitch were measured, but nobody has listened to the cat yet.
+- How the sounds sound on other computers. The cat was listened to on one.
 - The checks for 1.1 on Linux and macOS. Those for 1.0.0 passed on GitHub on all three systems.
 - A screen reader. Names, roles and keyboard were checked by script only.
 - Any browser other than headless Chrome, a phone, a touch screen, a slower computer, and a run of many hours.

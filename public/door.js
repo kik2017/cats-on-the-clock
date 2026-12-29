@@ -1,4 +1,4 @@
-// The door window: your door alone, in a small window that stays on top of the others. It shows the cat at the front of the
+// Cat CCTV: your door alone, in a small window that stays on top of the others. It shows the cat at the front of the
 // queue, how many wait and the oldest clock, and it does nothing else: a click brings the office forward.
 // It is cheap on purpose: one door and one cat, without shadows, twelve pictures a second and none while nothing moves.
 import * as THREE from 'three';
@@ -7,7 +7,7 @@ import { yourFront } from './room.js';
 import { part, mesh, box, scrap } from './shapes.js';
 import { PAINT, appTag } from './theme.js';
 import { clockText } from './model.js';
-import { text, since } from './marks.js';
+import { text, clock, since } from './marks.js';
 
 export const SIZE = { width: 340, height: 230 };
 const RATE = 12, STEP = 1000 / RATE;
@@ -53,13 +53,14 @@ export class Door {
   }
 
   fill(doc) {
-    doc.title = 'Your door'; doc.documentElement.lang = 'en'; doc.body.className = 'doorway'; doc.body.replaceChildren();
+    doc.title = 'Cat CCTV'; doc.documentElement.lang = 'en'; doc.body.className = 'doorway'; doc.body.replaceChildren();
     for (const href of ['/style.css', '/door.css']) { const l = doc.createElement('link'); l.rel = 'stylesheet'; l.setAttribute('href', href); doc.head.append(l); }
     const b = doc.createElement('button'); b.id = 'forward'; b.title = 'Bring the office forward'; b.onclick = () => this.app.forward();
     const canvas = doc.createElement('canvas'), says = doc.createElement('span'), label = doc.createElement('span'); says.id = 'says'; label.id = 'source'; label.innerHTML = '<b></b>';
-    b.append(canvas, label, says); doc.body.append(b);
+    const feed = doc.createElement('span'); feed.id = 'feed'; feed.innerHTML = '<span>Cat CCTV<time></time></span>';      // what a door camera shows: four corners and the time of day. It keeps nothing
+    b.append(canvas, feed, label, says); doc.body.append(b);
     if (!this.floats) { const p = doc.createElement('p'); p.id = 'plain'; p.textContent = 'This browser cannot keep it on top.'; doc.body.append(p); }
-    this.says = says; this.label = label; this.canvas = canvas; this.html = this.key = null;
+    this.says = says; this.label = label; this.time = feed.querySelector('time'); this.canvas = canvas; this.html = this.key = null;
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     r.setPixelRatio(Math.min(this.win.devicePixelRatio || 1, 1.5));
     const s = this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(14, 1, 1, 60);
@@ -76,8 +77,9 @@ export class Door {
     app.pass();      // a page behind other windows draws nothing, and its sample would stand still
     const see = app.see(), is = words(see), who = see.first?.id ?? null, doc = win.document;
     const html = `${is.count ? `<b class="slip">${is.count}<i> for you</i></b>` : ''}${is.clock ? `<span class="ticket${is.cut ? ' cut' : ''}"><b>${text(is.clock)}</b>${is.name ? `<span>${text(is.name)}</span>` : ''}${appTag(is.app)}</span>` : ''}${is.line ? `<b class="slip">${text(is.line)}</b>` : ''}`;
-    if (html !== this.html) { this.says.innerHTML = this.html = html; doc.getElementById('forward').setAttribute('aria-label', [is.label, is.count ? is.count + ' for you' : is.line, is.clock && 'the first for ' + is.clock, is.name].filter(Boolean).join(', ') + '. Bring the office forward'); }
+    if (html !== this.html) { this.says.innerHTML = this.html = html; doc.getElementById('forward').setAttribute('aria-label', ['Cat CCTV', is.label, is.count ? is.count + ' for you' : is.line, is.clock && 'the first for ' + is.clock, is.name].filter(Boolean).join(', ') + '. Bring the office forward'); }
     if (this.label.textContent !== is.label) { this.label.firstElementChild.textContent = is.label; this.label.className = is.label.toLowerCase(); doc.body.classList.toggle('lost', see.lost); }
+    const time = see.lost || is.label === 'CONNECTING' ? '' : clock(Date.now()); if (this.time.textContent !== time) this.time.textContent = time;
     const look = who && app.cat(who), dress = look && [look.coat.fur, look.cloth, look.lead].join();
     if (who !== this.who || dress !== this.dress) {
       if (this.cat) this.scene.remove(this.cat.object);

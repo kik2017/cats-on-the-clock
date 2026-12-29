@@ -1,6 +1,6 @@
 // What only a browser can measure, in the sample run: the tall picture made for clips. It needs Chrome or Edge, and
 // starts an office of its own on a port of its own. Run by check.mjs, or alone: node tools/check-page.mjs
-// One part of it: node tools/check-page.mjs tall (or sound, live, hands, door, card)
+// One part of it: node tools/check-page.mjs tall (or sound, live, hands, door, card, corners)
 // On a machine that draws slowly everything here comes later, so nothing is looked at after a fixed time: `until` waits for a
 // thing to be there, `comes` for a reading to be right, `frames` for the page to have drawn. To try that: OFFICE_SOFTWARE=1 OFFICE_SLOW=20
 import assert from 'node:assert/strict';
@@ -223,7 +223,7 @@ export async function hands(ok) {
   } finally { await engine.drop(); }
 }
 
-// The door window: what it shows, that it is cheap, that it is there while its page is hidden, and where a click leads
+// Cat CCTV: what it shows, that it is cheap, that it is there while its page is hidden, and where a click leads
 export async function door(ok) {
   const since = Date.now() - 65e3, person = (id, status, more) => ({ id, parent: null, kind: 'session', app: 'claude', name: 'Made-up ' + id, status, tool: null, startedAt: since - 9e5, lastEventAt: since, waitingSince: status === 'waiting' ? since : null, endedAt: null, ...more });
   let nodes = [person('a', 'working'), person('b', 'working')], calls = 0; const engine = await standin(58476, { nodes: () => nodes, claude: { hooks: 'installed' } });
@@ -232,13 +232,16 @@ export async function door(ok) {
       const gesture = code => b.send('Runtime.evaluate', { expression: code + '; 1', userGesture: true, awaitPromise: true }), toggle = () => gesture(`document.getElementById('btnWindow').click()`), D = '__office.door', says = () => b.run(`${D}.says?.innerText.replace(/\\s+/g, ' ').trim()`), label = () => b.run(`${D}.label?.textContent`);
       const windows = async () => (await b.send('Target.getTargets')).targetInfos.filter(t => t.type === 'page' && t.url === 'about:blank');
       await b.size(1600, 900); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); const before = (await b.run(`__office.view('home')`)).calls;
-      assert.equal(await b.run(D + '.open'), false); await toggle(); await until(b, D + '.drawn > 2', 'the door window');
+      assert.equal(await b.run(D + '.open'), false); await toggle(); await until(b, D + '.drawn > 2', 'Cat CCTV');
       const floats = await b.run(D + '.floats'); assert.equal(floats, await b.run(`typeof documentPictureInPicture === 'object'`), 'a browser that can keep it on top was not asked to'); assert.equal(await b.run(`document.getElementById('btnWindow').getAttribute('aria-pressed')`), 'true');
+      // its name on the button, on the window and in it, with the time of day, and nothing under anything else
+      assert.equal(await b.run(`document.getElementById('btnWindow').textContent`), 'Cat CCTV'); assert.deepEqual(await b.run(`[${D}.win.document.title, /^Cat CCTV\\d\\d:\\d\\d$/.test(${D}.win.document.getElementById('feed').textContent), ${D}.win.getComputedStyle(${D}.win.document.getElementById('feed'), '::before').backgroundImage.split('linear-gradient').length - 1]`), ['Cat CCTV', true, 8]);
+      assert(await b.run(`(() => { const d = ${D}.win.document, [t, s, l] = [d.querySelector('#feed span'), d.getElementById('says').lastElementChild, d.getElementById('source')].map(e => e.getBoundingClientRect()); return t.top >= s.bottom - 1 && l.bottom <= d.getElementById('says').firstElementChild.getBoundingClientRect().top + 1 && t.right <= ${D}.win.innerWidth && t.bottom <= ${D}.win.innerHeight; })()`), 'the name or the time in the small window lies under something');
       assert.equal(await label(), 'SAMPLE'); assert.match(await says(), /^3 waiting for you 00:\d\d Opening hours Claude$/);
-      const [mine, ticket] = await b.run(`[${D}.says.querySelector('.ticket b').textContent, [...document.querySelectorAll('.label.ticket')].find(e => e.textContent.includes('Opening hours')).querySelector('b').textContent].map(t => Number(t.slice(-2)))`); assert(Math.abs(mine - ticket) <= 1, `the door window says ${mine}, the ticket ${ticket}`);
-      await press(b, '#btnNames'); await comes(async () => (await says()).includes('Opening'), false, 'a hidden name stands in the door window'); await press(b, '#btnNames');
+      const [mine, ticket] = await b.run(`[${D}.says.querySelector('.ticket b').textContent, [...document.querySelectorAll('.label.ticket')].find(e => e.textContent.includes('Opening hours')).querySelector('b').textContent].map(t => Number(t.slice(-2)))`); assert(Math.abs(mine - ticket) <= 1, `Cat CCTV says ${mine}, the ticket ${ticket}`);
+      await press(b, '#btnNames'); await comes(async () => (await says()).includes('Opening'), false, 'a hidden name stands in Cat CCTV'); await press(b, '#btnNames');
       // cheap: a small part of what the room takes, twelve pictures a second at most, and the room itself draws what it drew
-      calls = await b.run(D + '.renderer.info.render.calls'); assert(calls > 5 && calls < 60 && calls * 10 < before, `the door window takes ${calls} draw calls, the room ${before}`); assert.equal((await b.run(`__office.view('home')`)).calls, before, 'the room draws more while the door window is open');
+      calls = await b.run(D + '.renderer.info.render.calls'); assert(calls > 5 && calls < 60 && calls * 10 < before, `Cat CCTV takes ${calls} draw calls, the room ${before}`); assert.equal((await b.run(`__office.view('home')`)).calls, before, 'the room draws more while Cat CCTV is open');
       const n = await b.run(D + '.drawn'); await sleep(3000); const drew = await b.run(D + '.drawn') - n; assert(drew <= 40, drew + ' pictures in three seconds');
       // nobody waits: a door, and nothing to draw again
       await b.run('__office.hold(false)'); await seek(b, 10); await comes(says, 'Nobody is waiting'); await sleep(600); const still = await b.run(D + '.drawn'); await sleep(1500); assert.equal(await b.run(D + '.drawn'), still, 'a quiet door is drawn again and again');
@@ -251,10 +254,10 @@ export async function door(ok) {
       await comes(front, 'visible', 'a click does not bring the office forward'); assert.deepEqual([engine.asked.slice(sent), engine.presses], [[], []], 'the click asked for something');
       await engine.drop(); await comes(label, 'DISCONNECTED'); assert.match(await says(), /^No data since \d\d:\d\d$/); await engine.listen(); await comes(label, 'LIVE');
       // the sample goes on while its page is behind another one
-      await b.go(PAGE + '?sample&motion'); await comes(async () => (await windows()).length, 0, 'the window outlives its page'); await toggle(); await until(b, D + '.drawn', 'the door window'); await b.run('window.requestAnimationFrame = () => 0'); await sleep(1500); const t = await b.run('__office.stats().t'); await sleep(2500); assert(await b.run('__office.stats().t') > t + 1, 'the sample stands still while its page draws nothing'); await toggle();
+      await b.go(PAGE + '?sample&motion'); await comes(async () => (await windows()).length, 0, 'the window outlives its page'); await toggle(); await until(b, D + '.drawn', 'Cat CCTV'); await b.run('window.requestAnimationFrame = () => 0'); await sleep(1500); const t = await b.run('__office.stats().t'); await sleep(2500); assert(await b.run('__office.stats().t') > t + 1, 'the sample stands still while its page draws nothing'); await toggle();
       // a browser that cannot keep it on top: an ordinary window that says so
       await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); await b.run(`Object.defineProperty(window, 'documentPictureInPicture', { value: undefined }); 1`); await toggle(); await until(b, D + '.drawn', 'the ordinary window'); assert.equal(await b.run(D + '.floats'), false); assert.equal(await b.run(`${D}.win.document.getElementById('plain').textContent`), 'This browser cannot keep it on top.'); await comes(label, 'SAMPLE'); await toggle(); await comes(() => b.run(D + '.open'), false);
-      ok(`the door window: ${floats ? 'on top of the others' : 'an ordinary window, as this browser cannot keep one on top'}; the first cat, how many wait, its clock, and no name when names are off; right while its page is hidden; a click brings the office forward and asks for nothing; ${calls} draw calls against the room's ${before}, and none while nobody waits`);
+      ok(`Cat CCTV: ${floats ? 'on top of the others' : 'an ordinary window, as this browser cannot keep one on top'}; its name, four corners and the time of day; the first cat, how many wait, its clock, and no name when names are off; right while its page is hidden; a click brings the office forward and asks for nothing; ${calls} draw calls against the room's ${before}, and none while nobody waits`);
     });
   } finally { await engine.drop().catch(() => {}); }
 }
@@ -272,26 +275,57 @@ export async function card(ok) {
       const saved = async (name, w, h) => { await click('save'); const file = path.join(into, name); for (let i = 0; i < 100 && !(fs.existsSync(file) && fs.statSync(file).size > 5e4); i++) await sleep(100); const png = fs.readFileSync(file); assert.deepEqual([png.toString('latin1', 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ['PNG', w, h]); return png.length; };
       await b.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: into }); const d = new Date(), date = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
       await b.size(1600, 900); await b.go(PAGE); await b.run(`localStorage.setItem('office.welcomed', '1')`); await b.go(PAGE + '?motion'); await until(b, '__office.office.queue.length === 6', 'the cats'); await sleep(500); const asked = engine.asked.length;
-      await press(b, '#btnShare'); await until(b, S + '.said.length > 8', 'the picture'); let w = await words(); for (const t of ['7', 'sessions', 'last 12 hours', '14', 'times a cat queued at my door', '1 h 2 min', 'the longest wait', '1 h 30 min', 'somebody was waiting', 'cats on the clock  © 2026 @waitingonthecat']) assert(w.includes(t), `"${t}" is not on the picture`); assert.equal(w.filter(t => t === 'today').length, 3); assert(w.some(t => /recording since before midnight, 10 min of it not recorded\.$/.test(t)));
+      await press(b, '#btnShare'); await until(b, S + '.said.length > 8', 'the picture'); let w = await words(); for (const t of ['7', 'lead sessions', '1', 'helpers they started'.replace('helpers', 'helper'), 'last 12 hours', '14', 'times a cat queued at my door', '1 h 2 min', 'the longest wait of one cat', '1 h 30 min', 'total time with a cat at my door', 'The total counts time with several cats at the door only once.', 'cats on the clock  © 2026 @waitingonthecat']) assert(w.includes(t), `"${t}" is not on the picture`); assert.equal(w.filter(t => t === 'today').length, 3); assert(w.some(t => /recording since before midnight, 10 min of it not recorded\.$/.test(t)));
       assert(!w.join().match(/Private|Bash|SAMPLE/), 'a name is on it before anybody ticked the box'); await tidy(1600, 900); await saved(`cats-on-the-clock-${date}-wide.png`, 1600, 900);
       await click('tall'); assert(!(await words()).join().includes('Private')); await tidy(1080, 1920); await saved(`cats-on-the-clock-${date}-tall.png`, 1080, 1920); assert.match(await b.run(`document.querySelector('#share .note').textContent`), /^Saved as cats-on-the-clock-/);
       await press(b, '#shareNames'); assert((await words()).join().includes('Private')); await tidy(1080, 1920); await click('wide'); assert((await words()).join().includes('Private')); await tidy(1600, 900);
       assert.deepEqual([engine.asked.slice(asked).filter(a => !/^GET \/api\/(?:state|stats|setup)$/.test(a)), engine.presses], [[], []]);
       // closed and opened again: names are off again; without measured waits those figures are left out
-      await click('close'); await comes(() => b.run(S + '.open'), false); today = { from, to: now }; await press(b, '#btnShare'); await until(b, S + '.got', 'the figures'); await comes(async () => (await words()).some(t => /queued|longest|somebody/.test(t)), false); w = await words(); assert(w.includes('sessions') && !w.join().includes('Private'), 'the box for names stays ticked'); await click('close');
+      await click('close'); await comes(() => b.run(S + '.open'), false); today = { from, to: now }; await press(b, '#btnShare'); await until(b, S + '.got', 'the figures'); await comes(async () => (await words()).some(t => /queued|longest|total/.test(t)), false); w = await words(); assert(w.includes('lead sessions') && !w.join().includes('Private'), 'the box for names stays ticked'); await click('close');
       // the page goes on as before, and nothing of the pictures stays in the graphics memory
       const memory = () => b.run('(() => { const m = __office.renderer.info.memory; return [m.geometries, m.textures]; })()'), look = () => b.run('__office.camera.position.toArray().map(v => v.toFixed(3)).join()'); await press(b, '#btnShare'); await until(b, S + '.said.length > 3', 'the picture'); await sleep(1200); const [m, c] = [await memory(), await look()]; for (let i = 0; i < 4; i++) await click(i % 2 ? 'wide' : 'tall'); await sleep(200); const after = await memory(); assert(after[0] <= m[0] + 8 && after[1] <= m[1], `pictures stay in the graphics memory: ${m} and ${after}`);      // a few shapes are made when a cat first needs them, and are kept for all assert.equal(await look(), c); 
       await engine.drop(); await comes(() => b.run(`document.getElementById('source').textContent`), 'DISCONNECTED'); await click('tall'); assert.equal(await b.run(`document.querySelector('#share [data-do=save]').disabled`), true, 'a picture can be made without data');
       // the sample says so on the room and across the figures, each time over a good part of the width
       await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); await press(b, '#btnShare'); await until(b, S + '.said.length > 8', 'the picture');
-      for (const [f, W, H, room] of [['wide', 1600, 900, 624], ['tall', 1080, 1920, 1290]]) { await click(f); const marks = (await said()).filter(a => a[0] === 'SAMPLE'); assert(marks.some(a => a[4] <= room + 10 && a[3] - a[1] >= W * 0.2) && marks.some(a => a[2] >= room && a[3] - a[1] >= W * 0.7), f + ': SAMPLE is missing or small'); await tidy(W, H); }
+      for (const [f, W, H, room] of [['wide', 1600, 900, 624], ['tall', 1080, 1920, 1240]]) { await click(f); const marks = (await said()).filter(a => a[0] === 'SAMPLE'); assert(marks.some(a => a[4] <= room + 10 && a[3] - a[1] >= W * 0.2) && marks.some(a => a[2] >= room && a[3] - a[1] >= W * 0.7), f + ': SAMPLE is missing or small'); await tidy(W, H); }
       await saved(`cats-on-the-clock-sample-${date}-tall.png`, 1080, 1920);
       ok('the picture to share, wide and tall: measured figures with their periods, no name until the box is ticked, every word in its place, SAMPLE on the room and across the figures; the saved file is the picture, and nothing is sent');
     });
   } finally { await engine.drop().catch(() => {}); fs.rmSync(into, { recursive: true, force: true }); }
 }
 
-const PARTS = { sound, live, hands, door, card, tall };
+// The two buttons on the room: the way back, there when less than the whole office is and gone when it is all there, and the
+// photo, just under the bar. Neither covers your sign, a ticket or a word of the header, at any size
+export async function corners(ok) {
+  await office(async b => {
+    const back = () => b.run(`(e => !!e.getClientRects().length && e.textContent)(document.getElementById('btnBack'))`), WAY = 'Back to the whole office', cat = name => b.run(`(() => { const o = __office; o.card.open([...o.office.cats].find(([, a]) => a.node.name === '${name}')[0]); })()`);
+    const free = `(() => {
+      const o = __office, W = innerWidth, at = (x, y, z) => { const v = o.camera.position.clone().set(x, y, z).project(o.camera); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * innerHeight]; }, out = [], hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+      const s = [[-8.0, 2.35], [-8.0, 2.95], [-6.75, 2.35], [-6.75, 2.95]].map(([x, y]) => at(x, y, 6.1 + (-7.35 - x) * 0.36)), sign = { left: Math.min(...s.map(p => p[0])), right: Math.max(...s.map(p => p[0])), top: Math.min(...s.map(p => p[1])), bottom: Math.max(...s.map(p => p[1])) };
+      const mine = [...document.querySelectorAll('#corners button:not([hidden])')], head = document.querySelector('header').getBoundingClientRect(), papers = [...document.querySelectorAll('.paper:not([hidden])')];
+      for (const e of mine) { const r = e.getBoundingClientRect(), n = e.id, top = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        if (r.left < 0 || r.right > W || r.bottom > innerHeight) out.push(n + ' leaves the window'); if (!e.contains(top)) out.push(n + ' is covered by ' + (top?.id || top?.className)); if (r.top < head.bottom - 1 || r.top > head.bottom + 90) out.push(n + ' is not just under the bar'); if (hit(r, sign)) out.push(n + ' covers YOU');
+        for (const t of [...document.querySelectorAll('.label'), ...papers, ...document.querySelectorAll('header > *, nav > *'), ...mine]) if (t !== e && getComputedStyle(t).visibility !== 'hidden' && t.getClientRects().length && hit(r, t.getBoundingClientRect())) out.push(n + ' lies on ' + (t.id || t.textContent)); }
+      return out; })()`;
+    const clear = async what => { await still(b); assert.deepEqual(await b.run(free), [], what); };
+    for (const [w, h] of [[1600, 900], [1280, 800], [1024, 768], [700, 700], [600, 700], [390, 844], [360, 640]]) {
+      const size = ` at ${w} by ${h}`, press1 = id => b.run(`document.getElementById('${id}').click()`); await b.size(w, h); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); await clear('the whole office' + size); assert.equal(await back(), false, 'a way back from the whole office' + size);
+      await press1('btnDoor'); assert.equal(await back(), WAY, 'no way back from your door' + size); await clear('your door' + size); await press1('btnBack'); assert.equal(await back(), false); await still(b); const home = await b.run('__office.camera.position.toArray()');
+      await cat('Checkout form'); await b.run(`document.querySelector('#card .go').click()`); assert.equal(await back(), WAY, 'no way back from a cat' + size); await clear('one cat' + size); await b.run(`document.getElementById('btnBack').focus(); document.getElementById('btnBack').click()`); assert.equal(await back(), false); assert(await b.run(`['btnHome', 'btnMenu'].includes(document.activeElement.id)`), 'the keyboard loses its place' + size);
+      await b.run('__office.card.close()'); await still(b); const now = await b.run('__office.camera.position.toArray()'); assert(Math.hypot(...now.map((v, i) => v - home[i])) < 0.5, 'not the whole office' + size);
+      // the photo opens the paper that the bar opened before, and the way back makes room for it
+      await press1('btnDoor'); if (w >= 620) for (const [id, paper] of [['btnShare', 'share'], ['btnStaff', 'staff']]) { await press1(id); await until(b, `!document.getElementById('${paper}').hidden`); await clear(paper + ' open' + size); await press1(id); }
+    }
+    // a hand: moved closer it comes, and far enough away again it goes
+    await b.size(1280, 800); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); await still(b); const wheel = by => b.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 640, y: 450, deltaX: 0, deltaY: by });
+    for (let i = 0; i < 12; i++) await wheel(-240); await comes(back, WAY, 'no way back when a hand has gone closer'); for (let i = 0; i < 30; i++) await wheel(240); await comes(back, false, 'it stays though the whole office is there again');
+    // the face: a camera with ears and a cat, drawn here, on the button outside the bar
+    assert.deepEqual(await b.run(`(e => [e.textContent.trim(), !!e.closest('header'), e.querySelectorAll('svg#snap path').length > 5, e.querySelector('img, image, use') === null])(document.getElementById('btnShare'))`), ['Take a photo', false, true, true]);
+    ok('the way back to the whole office: there at one cat, at your door and when a hand goes closer, and gone when all of it is in view; the photo with its cat just under the bar; neither covers YOU, a ticket, a paper or the bar, in seven sizes');
+  });
+}
+
+const PARTS = { sound, live, hands, door, card, corners, tall };
 export async function pageChecks(ok, only) {
   if (only && !Object.hasOwn(PARTS, only)) throw new Error(`there is no part ${only}, only ${Object.keys(PARTS).join(', ')}`);
   if (process.env.OFFICE_NO_BROWSER) return console.log('skip  the checks in a browser: OFFICE_NO_BROWSER is set');

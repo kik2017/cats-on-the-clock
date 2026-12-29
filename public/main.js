@@ -11,7 +11,7 @@ import { Connect } from './connect.js';
 import { Tour } from './tour.js';
 import { Door, canFloat } from './door.js';
 import { Share, FORMATS, ticketClock } from './share.js';
-import { memory, clock, since, frame } from './marks.js';
+import { memory, clock, since, frame, giveBack } from './marks.js';
 import { scrap } from './shapes.js';
 
 const $ = id => document.getElementById(id);
@@ -64,7 +64,7 @@ function fit(points, azimuth, elevation, pad, low = false, { w, h } = frame) {  
 // of the height at most), so that there is always a place left for the room.
 const paperTop = () => [...document.querySelectorAll('.paper:not([hidden])')].reduce((y, e) => Math.min(y, e.getBoundingClientRect().top), frame.h);
 function wantedTall() {
-  const { w, h, safe } = frame, head = document.querySelector('header').getBoundingClientRect();
+  const { w, h, safe } = frame, head = $('corners').getBoundingClientRect();
   const top = head.bottom + 0.012 * h, bottom = Math.max((safe.bottom + 0.025) * h, h - paperTop() + 0.012 * h), pad = { left: safe.left * w, right: safe.right * w, top, bottom: Math.min(bottom, h - top - 0.12 * h) };
   if (view.kind === 'cat') { const box = office.bounds('cat', view.id); if (box) return fit(box, 0.12, 0.5, { ...pad, top: pad.top + 0.05 * h }); }
   if (view.kind === 'door') return fit(office.bounds('door'), 0.08, 0.46, pad, 'low');
@@ -76,6 +76,7 @@ function wanted() {
   if (frame.tall) return wantedTall();
   const tall = innerWidth / innerHeight < 1;
   const pad = { left: 24, right: 24, top: Math.max(tall ? 170 : 62, document.querySelector('header').offsetHeight + 18), bottom: tall ? 60 : 20 };
+  if (view.kind !== 'home') pad.top += $('corners').offsetHeight;
   // the picture makes room for a paper that lies on it
   for (const paper of [sheet, share]) if (paper.open && !narrow()) pad.left += leftOf(paper.el);
   if (staff.open && !narrow()) pad.right += innerWidth - $('staff').getBoundingClientRect().left;      // to the right, as your door is on the left
@@ -87,18 +88,29 @@ function wanted() {
 }
 let aimed = null;      // where the camera is, or is on its way to. A sheet that grows a little at a time adds up against this
 function look(kind, id, now) {
-  view = { kind, id }; moved = false;
+  view = { kind, id }; moved = false; wayBack();      // first the button, as the room makes way for it
   const to = wanted(); aimed = to.position.clone();
   controls.maxDistance = Math.max(FAR, to.far, camera.position.distanceTo(controls.target));      // a long paper sends the camera further back than a hand may
   if (now || calm) { camera.position.copy(to.position); controls.target.copy(to.target); controls.update(); glide = null; }
   else glide = { from: { position: camera.position.clone(), target: controls.target.clone() }, to, q: 0 };
   dirty = true;
 }
+// "Back to the whole office" is there whenever less than the whole office is: at one cat, your door or a team, and also
+// when a hand has moved the room so far that a part of it is outside the window
+function whole() {
+  if (!moved) return view.kind === 'home';
+  const p = new THREE.Vector3(), low = document.querySelector('header').getBoundingClientRect().bottom;
+  return office.bounds('home').every(q => { p.copy(q).project(camera); const x = (p.x + 1) / 2 * frame.w, y = (1 - p.y) / 2 * frame.h; return p.z < 1 && x > -8 && x < frame.w + 8 && y > low - 8 && y < frame.h + 8; });
+}
+function wayBack() { const b = $('btnBack'), off = whole(); if (b.hidden === off) return; const held = document.activeElement === b; b.hidden = off; if (held) giveBack('btnHome'); }
+const home = () => { backTo = null; look('home'); };
 const narrow = () => frame.narrow, leftOf = el => el.getBoundingClientRect().right;
 let dirty = true, held = false, drawn = 0;
 // where a paper may begin, and where it has to end while the tour's paper lies at the bottom
 function margins() {
   const set = (name, px) => { const v = Math.round(px) + 'px'; if (document.body.style.getPropertyValue(name) !== v) document.body.style.setProperty(name, v); };
+  const beside = frame.narrow ? [] : [sheet, share].filter(p => p.open).map(p => leftOf(p.el));
+  set('--lefty', Math.max(0, ...beside)); set('--righty', staff.open && !frame.narrow ? innerWidth - $('staff').getBoundingClientRect().left : 0);
   set('--under', document.querySelector('header').offsetHeight); set('--w', frame.w); set('--h', frame.h);
   const u = frame.tall ? String(Math.max(1, frame.w / 600).toFixed(3)) : '1'; if (document.body.style.getPropertyValue('--u') !== u) document.body.style.setProperty('--u', u); set('--floor', tour.on ? innerHeight - $('tour').getBoundingClientRect().top : 0);
 }
@@ -205,7 +217,7 @@ function words() {
 fetch('/sign').then(r => (r.ok ? r.json() : null)).then(r => { if (typeof r?.sign === 'string' && r.sign) { office.setSign(r.sign.slice(0, 40)); dirty = true; if (held) draw(); } }).catch(() => {});
 $('marks').innerHTML = Object.keys(STATUS).map(s => `<span>${glyph(s)}${s === 'waiting' ? 'waiting for you' : s}</span>`).join('') +
   '<hr>' + Object.entries(APPS).map(([k, name]) => `<span><i class="plate ${k}"></i>runs in ${name}</span>`).join('') + '<small>On the front of its desk, and in words on its card or ticket</small><hr>' +
-  `<span class="heard"><b>Paper on a desk</b>: tokens that session has used, also those read from a cache. One bundle: up to ${tokenText(PAPER[0]).slice(6)}. Each one more: ten times as many, up to five</span><small>No paper: no figure yet</small><hr><span class="heard"><b>Rug and collar</b>: the same project always has the same</span>` + '<hr><small>Press S for the staff list</small>';
+  `<span class="heard"><b>Paper on a desk</b>: tokens that session has used, also those read from a cache. One bundle: up to ${tokenText(PAPER[0]).slice(6)}. Each one more: ten times as many, up to five</span><small>No paper: no figure yet</small><hr><span class="heard"><b>Rug and collar</b>: the same project always has the same</span><span class="heard"><b>Cat CCTV</b>: your door as it is now, in a small window</span>` + '<hr><small>Press S for the staff list</small>';
 $('key').lastElementChild.insertAdjacentHTML('beforeend', '<small id="credit">© 2026 @waitingonthecat · MIT</small>');
 // ---- sound --------------------------------------------------------------------------------------------------
 // Off until it is switched on. An office that was started before it had sound has no such file: then there is no switch.
@@ -235,7 +247,7 @@ addEventListener('keydown', e => { if (e.key.toLowerCase() === 's' && !e.ctrlKey
 $('btnConnect').onclick = $('lostHelp').onclick = () => { if (sheet.open) return sheet.close(); if (tour.on) tour.stop(); staff.close(); share.close(); sheet.show(); };
 function names(on) { labels.names = on; $('btnNames').setAttribute('aria-pressed', on); office.version++; dirty = true; }
 $('btnNames').onclick = () => { names(!labels.names); if (tour.on) tour.names = labels.names; };      // the tour shows them, but a press during it holds after it too
-$('btnHome').onclick = () => look('home'); $('btnDoor').onclick = () => look('door');
+$('btnHome').onclick = $('btnBack').onclick = home; $('btnDoor').onclick = () => look('door');
 // a double click on a team goes to it
 const ray = new THREE.Raycaster();
 $('view').addEventListener('dblclick', e => {
@@ -250,7 +262,7 @@ $('view').addEventListener('dblclick', e => {
 // ---- the papers: a cat's card, the Connect panel, the tour ------------------------------------------------
 const redraw = () => { dirty = true; };
 const card = new Card({ office, labels, camera, redraw, state: () => state, now, mode: () => mode, lost,
-  left: () => (sheet.open && !narrow() ? leftOf($('sheet')) : share.open && !narrow() ? leftOf($('share')) : 0), top: () => document.querySelector('header').offsetHeight, bottom: () => (tour.on ? $('tour').getBoundingClientRect().top + 2 : innerHeight),
+  left: () => (sheet.open && !narrow() ? leftOf($('sheet')) : share.open && !narrow() ? leftOf($('share')) : 0), top: () => $('corners').getBoundingClientRect().bottom - 4, bottom: () => (tour.on ? $('tour').getBoundingClientRect().top + 2 : innerHeight),
   right: () => (staff.open && !narrow() ? $('staff').getBoundingClientRect().left : innerWidth), back: id => staff.focus(id),
   // in a tall picture the card lies at the bottom, so the camera goes where the cat is not under it, and back after
   changed(id) {
@@ -329,7 +341,7 @@ async function greet() {
   if (sheet.nothing) { greeted = true; sheet.show({ why: 'nothing' }); }
 }
 
-// ---- the door window --------------------------------------------------------------------------------------------
+// ---- Cat CCTV: your door in a small window --------------------------------------------------------------------------------------------
 const door = new Door({ calm,
   see: () => ({ label: label(), lost: lost(), last: state?.now ?? null, waiting: latest?.counts.waiting ?? 0, first: latest?.queue[0] ?? null, names: labels.names, now: now() }),
   cat(id) { const a = office.cats.get(id); return a ? { coat: a.coat, cloth: a.cat.cloth, lead: a.lead, seed: a.cat.seed } : null; },
@@ -340,7 +352,7 @@ $('btnWindow').onclick = async () => {
   if (door.open) return door.close();
   const b = $('btnWindow'), how = await door.show();
   b.title = how === 'blocked' ? 'The browser did not let the window open. Allow pop-ups for this page and try again' : canFloat() ? 'Your door in a small window that stays on top of the others' : 'Your door in a small window. This browser cannot keep it on top of the others';
-  if (how === 'blocked') { b.textContent = 'Door window: blocked'; setTimeout(() => { b.textContent = 'Door window'; }, 6000); }
+  if (how === 'blocked') { b.textContent = 'Cat CCTV: blocked'; setTimeout(() => { b.textContent = 'Cat CCTV'; }, 6000); }
 };
 if (!canFloat() && matchMedia('(pointer: coarse)').matches) $('btnWindow').hidden = true;      // a phone has no small windows
 if (!canFloat()) $('btnWindow').title = 'Your door in a small window. This browser cannot keep it on top of the others';
@@ -360,11 +372,11 @@ function step(dt) {
 let arrangeEvery = 0, last = 0;
 function draw() {
   renderer.render(scene, camera);
-  if (drawn % 30 === 0 || held) labels.panels = [...document.querySelectorAll('header, #key[open], .paper:not([hidden])')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }));
+  if (drawn % 30 === 0 || held) labels.panels = [...document.querySelectorAll('header, #corners button, #key[open], .paper:not([hidden])')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }));
   labels.close = frame.tall && !moved && (view.kind === 'cat' || view.kind === 'team');
   labels.floor = frame.tall && !moved && !labels.close ? paperTop() - 4 : Infinity;      // no ticket hangs lower; close to one cat the others' may run out of the picture
   labels.draw(office, camera, frame.w, frame.h, now());
-  card.draw(); tour.draw(); staff.draw();
+  card.draw(); tour.draw(); staff.draw(); if (moved) wayBack();
   dirty = false; drawn++;
 }
 // Half the usual frame rate is enough for cats; full rate only while the camera is being moved.

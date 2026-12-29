@@ -39,6 +39,10 @@ header { position: fixed; z-index: 2; left: 0; right: 0; top: 0; min-height: 44p
 #counts span { display: flex; align-items: center; gap: 6px; } #counts .none { opacity: .45; }
 #counts svg { width: 11px; height: 11px; } #counts b { font-size: 17px; font-variant-numeric: tabular-nums; }
 #hidden { padding-top: 4px; padding-bottom: 4px; color: var(--soft); font-size: 13px; line-height: 16px; text-align: left; } #hidden:empty { display: none; } #hidden b { color: var(--paper); font-weight: 500; }
+/* on the room, just under the bar: the way back at the left, the photo at the right. They make way for an open paper, and lie under the Key */
+#corners { position: fixed; z-index: 1; left: calc(var(--lefty, 0px) + 12px); right: calc(var(--righty, 0px) + 12px); top: calc(var(--under, 44px) + 10px); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; pointer-events: none; }
+#corners button { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; pointer-events: auto; background: var(--paper); color: var(--ink); border-radius: 3px; font-weight: 600; white-space: nowrap; box-shadow: 0 0 0 1.5px var(--ink); } #corners button[hidden] { display: none; }
+#corners button:hover { background: #fffaf0; } #corners button:focus-visible { outline: 3px solid var(--ink); outline-offset: -5px; } #corners svg { width: 15px; height: 15px; fill: currentColor; } #corners #snap { width: 34px; height: 28px; margin-left: -4px; } #btnShare { margin-left: auto; } #btnShare[aria-pressed=true] { text-decoration: underline; text-underline-offset: 4px; }
 nav { margin-left: auto; display: flex; align-items: center; gap: 2px; white-space: nowrap; }
 button, summary { font: inherit; color: var(--soft); background: none; border: 0; padding: 12px 9px; cursor: pointer; list-style: none; }
 button:hover, summary:hover, button[aria-pressed=true] { color: var(--paper); }
@@ -146,6 +150,7 @@ body.tall { width: var(--w); transform: translate(0); } .tall #view { width: var
 .tall header, .tall .paper, .tall #lost, .tall #quiet { zoom: var(--u, 1); }
 .tall header { --sh: calc(var(--h) / var(--u, 1)); --sw: calc(var(--w) / var(--u, 1)); top: calc(var(--sh) * .10); left: calc(var(--sw) * .035); right: calc(var(--sw) * .13); min-height: 38px; padding: 0; gap: 14px; flex-wrap: nowrap; background: none; }
 .tall #source { background: var(--bar); flex: none; } .tall #hidden:not(:empty) { display: none; } .tall #counts { gap: 12px; padding: 5px 11px; border-radius: 2px; background: var(--bar); } .tall #counts .word { display: none; }
+.tall #corners { zoom: var(--u, 1); --sh: calc(var(--h) / var(--u, 1)); --sw: calc(var(--w) / var(--u, 1)); top: calc(var(--sh) * .10 + 46px); left: calc(var(--sw) * .035); right: calc(var(--sw) * .13); gap: 6px; } .tall #corners button { height: 34px; padding: 0 10px; gap: 6px; font-size: 13px; } .tall #corners #snap { width: 29px; height: 24px; }
 .tall #btnMenu { display: block; margin-left: auto; padding: 6px 12px; border-radius: 2px; background: var(--bar); color: var(--paper); }
 .tall nav { display: none; position: absolute; right: 0; top: 44px; width: 250px; max-height: calc(var(--sh) * .66); overflow: auto; margin: 0; padding: 6px; background: var(--bar); border-radius: 2px; white-space: normal; } .tall.menu nav { display: grid; } .tall nav button, .tall nav summary { padding: 9px 12px; text-align: left; font-size: 16px; }
 .tall #marks { position: static; width: auto; max-height: none; padding: 6px 12px 10px; }

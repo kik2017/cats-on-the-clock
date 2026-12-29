@@ -163,10 +163,11 @@ If the old entry was the only one there, `"SessionStart": []` is left, which is 
 - **A round plate** on a desk means Claude, **a square one** Codex.
 - **The paper on a desk** grows with the tokens that session has used.
 - **Red and smoking** has failed. **Asleep on the laptop** is done.
-- **Click a cat** for its card. **Staff**, or the S key, lists everyone. **Key** explains every mark.
-- **Door window** puts your door in a small window on top of your other programs: the first cat, how many wait, and the clock.
+- **Click a cat** for its card. **Back to the whole office** brings you back from a cat or your door.
+- **Staff**, or the S key, lists everyone. **Key** explains every mark.
+- **Cat CCTV** puts your door in a small window on top of your other programs: the first cat, how many wait, and the clock.
   A click on it brings the office forward. The browser has to stay open.
-- **Picture** saves an image of your office with today's figures, wide or tall. It is made on your computer and sent nowhere.
+- **Take a photo** makes a picture of your office with today's figures, wide or tall. It is made on your computer and sent nowhere.
   Names are left out unless you tick the box.
 - **Sound** is off until you switch it on. The **Key** has two sets, notes and a cat.
 - `SAMPLE`, `LIVE` or `DISCONNECTED` at the top left always says what you are looking at.
@@ -209,8 +210,8 @@ command between the brackets.
 - **Not yet tried:** the downloads for Mac, Windows on ARM and Linux on ARM, which were built but never run; Connect and Disconnect against a real Claude Code or Codex
   (only against copies of their settings); a real session that waits, fails or is answered while you watch (only made-up ones); a phone, a touch screen,
   a screen reader; and any browser other than Chrome.
-- **New in 1.1, tried by script only,** with made-up sessions, in a Chrome without a window: the door window, the picture, the line
-  for a terminal and the looks. The line was not yet tried inside a real Claude Code or tmux, and nobody has listened to the cat sounds yet.
+- **New in 1.1, tried by script only,** with made-up sessions, in a Chrome without a window: Cat CCTV, the picture, the line
+  for a terminal and the looks. The line was not yet tried inside a real Claude Code or tmux.
 - **It cannot see** cloud sessions, or what Claude Code did while the office was closed.
 
 ## Run it from the source

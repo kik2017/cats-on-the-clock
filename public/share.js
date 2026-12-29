@@ -7,27 +7,31 @@ import { text, span, clock, since, giveBack } from './marks.js';
 
 const FONT = 'Bahnschrift, "DIN Alternate", "Gill Sans", system-ui, sans-serif', INK = '#203332', PAPER = '#FFF5DE', BAR = '#162A2B', FAINT = '#4F6059', YELLOW = '#FFE047';
 // room: how much of the height the room gets; the rest is paper
-export const FORMATS = { wide: { w: 1600, h: 900, room: 624 }, tall: { w: 1080, h: 1920, room: 1290 } };
+export const FORMATS = { wide: { w: 1600, h: 900, room: 624 }, tall: { w: 1080, h: 1920, room: 1240 } };
 export const MAKER = '© 2026 @waitingonthecat';
 
 const day = at => new Date(at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
 const known = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const both = t => t.waits > 1 && known(t.longest) && known(t.waited) && span(t.waited) !== span(t.longest);
 
 // From what the office's server says about today, or from the sample run. Gives { list: [[figure, what it is, its period]], notes: [lines] }
 export function figures(f, sample = false) {
   const list = [], notes = [], put = (v, says, words, when) => { if (known(v)) list.push([says(v), words(v), when]); };
-  put(f?.sessions, String, v => (v === 1 ? 'session' : 'sessions'), sample ? 'sample run' : 'last 12 hours');
+  const span12 = sample ? 'sample run' : 'last 12 hours';      // both counted by the same rule: lib/facts.mjs
+  put(f?.sessions, String, v => (v === 1 ? 'lead session' : 'lead sessions'), span12);
+  put(f?.helpers, String, v => (v === 1 ? 'helper' : 'helpers') + (f.sessions === 1 ? ' it started' : ' they started'), span12);
   const t = f?.today, when = sample ? 'sample run' : 'today';
   if (t && known(t.waits)) {
     put(t.waits, String, v => (v === 1 ? 'time a cat queued at my door' : 'times a cat queued at my door'), when);
-    if (t.waits) { put(t.longest, span, () => 'the longest wait', when); put(t.waited, span, () => 'somebody was waiting', when); }
+    // One wait, and all the time somebody stood there. Where both read the same, the second says nothing and is left off
+    if (t.waits) { put(t.longest, span, () => 'the longest wait of one cat', when); if (both(t)) put(t.waited, span, () => 'total time with a cat at my door', when); }
   }
   if (sample) notes.push('Made-up sessions from the sample run.');
   else if (t && known(t.from) && known(t.to)) {
     // what was not recorded is said, as it can only make a figure too low
     const began = known(t.before) && t.before > 0 ? 'recording since ' + clock(t.from + t.before) : 'recording since before midnight', gaps = known(t.missing) ? t.missing - (t.before ?? 0) : 0;
     notes.push(`Today: ${day(t.to)}, ${clock(t.from)} to ${clock(t.to)}, ${began}${gaps >= 60e3 ? `, ${span(gaps)} of it not recorded` : ''}.`);
-    if (t.waits > 1) notes.push('Waits at the same time are counted once in the time somebody was waiting.');
+    if (both(t)) notes.push('The total counts time with several cats at the door only once.');
     if (f.codex === 'out') notes.push('Waits of Codex are not counted.'); else if (f.codex === 'unsure') notes.push('Waits of Codex may be missing.');
   }
   return { list, notes };
@@ -62,11 +66,14 @@ export function paint(canvas, { format, sample, room, tickets, cards, list, note
   // the paper: figures side by side, or two by two; a double rule over them, as on an office form
   g.fillStyle = PAPER; g.fillRect(0, H, w, h - H);
   // made up is made up, also when somebody cuts a piece out: right across the paper behind the figures, and a stamp on the room
-  if (sample) { say('SAMPLE', w / 2, H + (tall ? 420 : 206), tall ? 300 : 250, { colour: '#EBDDBB', weight: 700, align: 'center', max: w - 40, space: tall ? 8 : 60 }); stamp(g, w * (tall ? 0.56 : 0.62), H * (tall ? 0.942 : 0.86), tall ? 84 : 76, said); }
+  if (sample) { say('SAMPLE', w / 2, H + (tall ? 400 : 206), tall ? 300 : 250, { colour: '#EBDDBB', weight: 700, align: 'center', max: w - 40, space: tall ? 8 : 60 }); stamp(g, w * (tall ? 0.56 : 0.62), H * (tall ? 0.942 : 0.86), tall ? 84 : 76, said); }
   g.fillStyle = INK; g.fillRect(0, H + 10, w, 2); g.fillRect(0, H + 16, w, 2);
-  const M = tall ? 64 : 56, cols = tall ? 2 : Math.max(1, list.length), wide = (w - 2 * M) / cols;
+  // wide: who was there takes less room than the waits, and a thin line stands between the two
+  const M = tall ? 64 : 56, who = list.filter(l => /^(?:lead|helper)/.test(l[1])).length, waits = list.length - who, unit = (w - 2 * M) / (who * 0.78 + waits || 1), wide = i => (tall ? (w - 2 * M) / 2 : unit * (i < who ? 0.78 : 1));
+  if (!tall && who && waits) { g.fillStyle = '#20333266'; g.fillRect(M + who * wide(0) - 22, H + 46, 2, 118); }
   list.forEach(([figure, what, when], i) => {
-    const x = M + (i % cols) * wide, y = H + (tall ? 118 + Math.floor(i / cols) * 190 : 100), max = wide - 26;
+    const at = tall && list.length === 5 && i > 2 ? i + 1 : i;      // tall: the longest wait and the total stand side by side
+    const x = tall ? M + (at % 2) * wide(i) : M + Math.min(i, who) * wide(0) + Math.max(0, i - who) * unit, y = H + (tall ? 110 + Math.floor(at / 2) * 166 : 100), max = wide(i) - (i < who ? 34 : 20);
     say(figure, x, y, tall ? 84 : 72, { weight: 700, max }); say(what, x, y + (tall ? 42 : 36), tall ? 27 : 22, { max }); say(when, x, y + (tall ? 76 : 63), tall ? 24 : 19, { colour: FAINT, weight: 500, max });
   });
   if (!list.length) say('No figures yet', M, H + 100, tall ? 60 : 52, { weight: 700 });

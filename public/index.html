@@ -26,8 +26,7 @@
     <button id="btnHome">Whole office</button>
     <button id="btnDoor">Your door</button>
     <button id="btnStaff" aria-pressed="false" aria-keyshortcuts="S" title="Staff list (S)">Staff</button>
-    <button id="btnWindow" aria-pressed="false" title="Your door in a small window that stays on top of the others">Door window</button>
-    <button id="btnShare" aria-pressed="false" title="A picture of your office with today’s figures, saved as a file">Picture</button>
+    <button id="btnWindow" aria-pressed="false" title="Your door in a small window that stays on top of the others">Cat CCTV</button>
     <button id="btnNames" aria-pressed="true">Names</button>
     <button id="btnSound" aria-pressed="false" title="Sound is off" hidden>Sound</button>
     <button id="btnSample" aria-pressed="false">Show sample</button>
@@ -37,6 +36,15 @@
     <span class="name">cats on the clock</span>
   </nav>
 </header>
+<div id="corners">
+  <button id="btnBack" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M9 3 2 10l7 7v-4.6h9V7.6H9z"/></svg>Back to the whole office</button>
+  <button id="btnShare" aria-pressed="false" title="A picture of your office with today’s figures, saved as a file"><svg id="snap" viewBox="0 0 44 36" aria-hidden="true">
+    <path d="M5 13 8 1.5 17 10zM39 13 36 1.5 27 10z" fill="#203332"/><path d="M8.4 9.5 9.6 5l3.6 3.8zM35.6 9.5 34.4 5l-3.6 3.8z" fill="#E79A92"/>
+    <rect x="1" y="9" width="42" height="26" rx="4.5" fill="#203332"/><rect x="1" y="14.5" width="42" height="2.5" fill="#4F7566"/><circle cx="22" cy="22.5" r="11.3" fill="#FFF5DE"/><circle cx="22" cy="22.5" r="9.2" fill="#BFD3C8"/>
+    <path d="M15.2 22.5V15.4l4 2.6h5.6l4-2.6v7.1a6.8 6.6 0 0 1-13.6 0z" fill="#F7A340"/><path d="M19 25.2a3 2.4 0 0 1 6 0 3 2.4 0 0 1-6 0z" fill="#FFF5DE"/><path d="M21.4 18v2.6h1.2V18z" fill="#D9761C"/>
+    <circle cx="19.2" cy="22.4" r="1.25" fill="#162A2B"/><circle cx="24.8" cy="22.4" r="1.25" fill="#162A2B"/><path d="M21.1 24.1h1.8l-.9 1.1z" fill="#C9605A"/>
+  </svg>Take a photo</button>
+</div>
 <section id="card" class="paper" role="dialog" aria-labelledby="cardName" tabindex="-1" hidden>
   <button class="shut" aria-label="Close">×</button><div class="facts"></div>
   <p class="ends"><button class="go">Go to this cat</button></p>

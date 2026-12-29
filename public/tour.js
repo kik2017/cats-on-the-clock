@@ -25,7 +25,7 @@ export const STEPS = [
   { look: ['door'], at: [cat('Packing list'), () => ({ el: 'btnStaff' })], title: 'Click a cat, or open the staff list',
     says: 'A cat’s card says what it is doing and where to answer it. Try “Packing list”. Staff, at the top, lists everyone, also those the room has no desk for.' },
   { look: ['door'], at: [() => ({ el: 'btnWindow' }), () => ({ el: 'btnShare' })], title: 'Keep your door in sight',
-    says: 'Door window shows this door in a small window beside your work, on top of other programs where the browser can. Picture saves an image of your office to share.' },
+    says: 'Cat CCTV shows this door in a small window beside your work, on top of other programs where the browser can. Take a photo makes a picture of your office to share.' },
   { look: ['home'], at: [() => ({ el: 'source' }), () => ({ el: 'key' })], title: 'Your own sessions, or the sample?',
     says: 'SAMPLE means made up, like all of this. LIVE means your own sessions, right now. The Key explains every mark.', last: true },
 ];

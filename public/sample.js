@@ -45,7 +45,8 @@ const tokens = (id, from, to, t) => (TOKENS[id] && t >= from + 3 ? Math.round(TO
 export function sampleFigures(t, extra = 0) {
   const waits = CAST.flatMap(([, , , steps]) => steps.flatMap(([at, status], i) => (status === 'waiting' && at <= t ? [[at * 1000, (steps[i + 1]?.[0] ?? 1e9) <= t ? steps[i + 1][0] * 1000 : t * 1000 + extra]] : []))).sort((a, b) => a[0] - b[0]);
   let waited = 0, to = 0; for (const [a, b] of waits) { waited += Math.max(0, b - Math.max(a, to)); to = Math.max(to, b); }
-  return { sessions: CAST.filter(([, parent, , steps]) => !parent && steps[0][0] <= t).length, today: { waits: waits.length, longest: Math.max(0, ...waits.map(([a, b]) => b - a)), waited } };
+  const here = CAST.filter(([, , , steps]) => steps[0][0] <= t), sessions = here.filter(([, parent]) => !parent).length;
+  return { sessions, helpers: here.length - sessions, today: { waits: waits.length, longest: Math.max(0, ...waits.map(([a, b]) => b - a)), waited } };
 }
 
 // t: seconds into the run. base: what the wall clock said at t = 0. lap keeps ids of different rounds apart.

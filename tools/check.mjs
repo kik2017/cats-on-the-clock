@@ -84,7 +84,7 @@ function list() {
 // looked for in strings only but kept out of public/ altogether, comments too, so nothing can slip through.
 function alone() {
   const dir = path.join(root, 'public'), files = fs.readdirSync(dir, { recursive: true }).filter(f => fs.statSync(path.join(dir, f)).isFile());
-  // the door window's fallback opens an empty window of the page itself, and that line is the only one of its kind
+  // Cat CCTV's fallback opens an empty window of the page itself, and that line is the only one of its kind
   const EMPTY = "window.open('', 'your-door',"; assert.equal(fs.readFileSync(path.join(dir, 'door.js'), 'utf8').split(EMPTY).length, 2);
   // and so is the line that hands the picture to the browser's own downloads: a file made in the page, never an address
   const FILE = "const at = URL.createObjectURL(blob), a = document.createElement('a'); a.setAttribute('href', at); a.download = this.file(); a.click();"; assert.equal(fs.readFileSync(path.join(dir, 'share.js'), 'utf8').split(FILE).length, 2);
@@ -242,7 +242,7 @@ function paper() {
   assert.deepEqual([...steps].sort(), [0, 1, 2, 3, 4, 5]); assert(none); ok('paper on a desk: five steps of ten times each, none without a figure; the sample shows them all, and never less than before');
 }
 
-// the words of the door window: the office's own, and none that it does not know
+// the words of Cat CCTV: the office's own, and none that it does not know
 async function door() {
   await import('./headless.mjs'); const { words } = await import('../public/door.js');
   const first = { name: 'Made-up name', app: 'codex', waitingSince: NOW - 83e3 }, see = { label: 'LIVE', lost: false, last: NOW, waiting: 3, first, names: true, now: NOW };
@@ -251,25 +251,34 @@ async function door() {
   assert.deepEqual([words({ ...see, first: { ...first, waitCut: true } }).clock, words({ ...see, first: { ...first, waitCut: true } }).cut], ['since ' + since(NOW - 83e3, NOW), true]); assert.equal(words({ ...see, first: { ...first, waitingSince: null } }).clock, 'waiting');
   assert.deepEqual([words({ ...see, waiting: 0, first: null }).line, words({ ...see, label: 'CONNECTING', waiting: 0, first: null }).line], ['Nobody is waiting', '']);
   const lost = words({ ...see, label: 'DISCONNECTED', lost: true }); assert.deepEqual([lost.label, lost.count, lost.clock, lost.name], ['DISCONNECTED', '', '', '']); assert.match(lost.line, /^No data since /);
-  ok('the door window: how many wait and the first one\'s clock; no name when names are off, no length for a wait that is not known, no clock once the engine has gone');
+  const file = f => fs.readFileSync(path.join(root, f), 'utf8');
+  // its name everywhere a person reads it, and no word or colour as if it kept anything
+  for (const f of ['README.md', 'docs/details.md', 'CHANGELOG.md', ...fs.readdirSync(path.join(root, 'public')).map(f => 'public/' + f)]) assert(!/door.?window/i.test(file(f)), f + ' still has the old name');
+  for (const f of ['README.md', 'docs/details.md', 'CHANGELOG.md', 'public/index.html', 'public/tour.js', 'public/main.js']) assert(file(f).includes('Cat CCTV'), f);
+  assert(!/\brec\b|record|var\(--red\)|\bred\b/i.test(file('public/door.js') + file('public/door.css').replace('.disconnected { color: var(--red); }', '')), 'Cat CCTV looks as if it records');
+  ok('Cat CCTV: its name everywhere, nothing that says it records; how many wait and the first one\'s clock; no name when names are off, no length for a wait that is not known, no clock once the engine has gone');
 }
 
 // the figures for the card and the terminal: what they count, that nothing but numbers comes out, and that what is missing stays missing
 async function facts() {
   await import('./headless.mjs'); const { figuresOf } = await import('../lib/facts.mjs'), { figures, ticketClock } = await import('../public/share.js'), { sampleFigures } = await import('../public/sample.js'), H = 3600e3;
-  const n = (id, parent, ago, more) => ({ id, parent, kind: 'session', app: 'claude', name: 'SECRET', cwd: 'SECRET', status: 'idle', lastEventAt: NOW - ago, ...more }), state = { now: NOW, nodes: [n('a', null, 0), n('a1', 'a', 0), n('b', null, 13 * H), n('b1', 'b', H), n('c', null, 13 * H), n('w', null, 0, { kind: 'workflow' })] };
+  const n = (id, parent, ago, more) => ({ id, parent, kind: 'session', app: 'claude', name: 'SECRET', cwd: 'SECRET', status: 'idle', lastEventAt: NOW - ago, ...more }), state = { now: NOW, nodes: [n('a', null, 0), n('a1', 'a', 0), n('b', null, 13 * H), n('b1', 'b', H), n('c', null, 13 * H), n('w', null, 0, { kind: 'workflow' }), n('w1', 'w', 0), n('a2', 'a1', 0), n('b2', 'b', 13 * H), n('p:x', 'a', 0)] };
   const day = { from: NOW - 9 * H, to: NOW, wait: { ms: 5e6, count: 14, longestMs: 4e6, open: 1, openSince: 1, SECRET: 1 }, down: { ms: 9e5, count: 2, beforeMs: 3e5 } }, all = figuresOf(state, { sample: false, today: day }, { version: '0.3.0' });
-  assert.deepEqual(all, { sessions: 2, today: { from: day.from, to: NOW, waits: 14, longest: 4e6, waited: 5e6, missing: 9e5, before: 3e5 }, codex: 'none' }); assert(!JSON.stringify(all).includes('SECRET'));
-  assert.deepEqual([figuresOf(null, null).sessions, figuresOf(state, null).today, figuresOf(state, { sample: true, today: day }).today, figuresOf(state, { today: { ...day, wait: { ms: 'x' } } }).today], [null, null, null, null]);
+  // one rule for both: a and b lead (b through b1), a1, a2, b1 and w1 help; not c and b2, heard from too long ago, not the workflow, not the one that never came
+  assert.deepEqual(all, { sessions: 2, helpers: 4, today: { from: day.from, to: NOW, waits: 14, longest: 4e6, waited: 5e6, missing: 9e5, before: 3e5 }, codex: 'none' }); assert(!JSON.stringify(all).includes('SECRET'));
+  assert.equal(figuresOf(null, null).helpers, null); assert.deepEqual([figuresOf(null, null).sessions, figuresOf(state, null).today, figuresOf(state, { sample: true, today: day }).today, figuresOf(state, { today: { ...day, wait: { ms: 'x' } } }).today], [null, null, null, null]);
   assert.deepEqual([figuresOf(state, null, { codex: true, version: '0.3.0' }).codex, figuresOf({ now: NOW, nodes: [n('x', null, 0, { app: 'codex' })] }, null, { version: '0.4.0' }).codex], ['out', 'unsure']);
-  const said = figures({ ...all, codex: 'out' }); assert.deepEqual(said.list.map(l => [l[0], l[2]]), [['2', 'last 12 hours'], ['14', 'today'], ['1 h 6 min', 'today'], ['1 h 23 min', 'today']]); for (const l of said.list) assert.equal(l.length, 3);
-  assert.match(said.notes[0], /^Today: .+ to .+, recording since .+, 10 min of it not recorded\.$/); assert(said.notes.includes('Waits at the same time are counted once in the time somebody was waiting.') && said.notes.includes('Waits of Codex are not counted.'));
-  assert.match(figures({ ...all, today: { ...all.today, before: 0, missing: 0 } }).notes[0], /recording since before midnight\.$/); assert.deepEqual(figures({ sessions: 1, today: null }).list, [['1', 'session', 'last 12 hours']]); assert.deepEqual([figures(null).list, figures({ sessions: null, today: { ...all.today, longest: null, waited: null } }).list.length], [[], 1]);
+  const said = figures({ ...all, codex: 'out' }); assert.deepEqual(said.list.map(l => [l[0], l[2]]), [['2', 'last 12 hours'], ['4', 'last 12 hours'], ['14', 'today'], ['1 h 6 min', 'today'], ['1 h 23 min', 'today']]);
+  assert.deepEqual(said.list.map(l => l[1]), ['lead sessions', 'helpers they started', 'times a cat queued at my door', 'the longest wait of one cat', 'total time with a cat at my door']); assert.deepEqual(figures({ sessions: 1, helpers: 1 }).list.map(l => l[1]), ['lead session', 'helper it started']);
+  // the total goes where it would say the same as the longest wait: one wait only, or all at the same time
+  for (const same of [{ waits: 1, waited: 4e6 }, { waits: 3, waited: 4e6 + 500 }]) { const one = figures({ ...all, today: { ...all.today, ...same } }); assert.equal(one.list.length, 4); assert(!JSON.stringify(one).includes('otal')); } for (const l of said.list) assert.equal(l.length, 3);
+  assert.match(said.notes[0], /^Today: .+ to .+, recording since .+, 10 min of it not recorded\.$/); assert(said.notes.includes('The total counts time with several cats at the door only once.') && said.notes.includes('Waits of Codex are not counted.'));
+  assert.match(figures({ ...all, today: { ...all.today, before: 0, missing: 0 } }).notes[0], /recording since before midnight\.$/); assert.deepEqual(figures({ sessions: 1, today: null }).list, [['1', 'lead session', 'last 12 hours']]); assert.deepEqual([figures(null).list, figures({ sessions: null, helpers: null, today: { ...all.today, longest: null, waited: null } }).list.length], [[], 1]);
   assert.deepEqual([ticketClock({ waitingSince: NOW - 61e3 }, NOW), ticketClock({}, NOW), ticketClock({ waitingSince: NOW - 61e3, waitCut: true }, NOW)], ['01:01', 'waiting', 'since ' + since(NOW - 61e3, NOW)]);
   // the sample's figures, against its own states a tenth of a second at a time
   let waited = 0, longest = 0; const times = new Set(); for (let t = 0; t <= 60; t = Math.round((t + 0.1) * 10) / 10) { const w = sampleState(t, NOW).nodes.filter(n => n.status === 'waiting'); if (w.length) waited += 100; for (const x of w) { times.add(x.id + x.waitingSince); longest = Math.max(longest, NOW + t * 1000 - x.waitingSince); } }
-  const f = sampleFigures(60); assert.equal(f.today.waits, times.size); assert(Math.abs(f.today.longest - longest) <= 150 && Math.abs(f.today.waited - waited) <= 400, JSON.stringify([f, longest, waited])); assert(figures(f, true).list.every(l => l[2] === 'sample run'));
-  ok('the figures for the card: sessions, waits, the longest and the time somebody waited, each with its period; what is not known is left out, and nothing but numbers passes');
+  const f = sampleFigures(60), there = sampleState(60, NOW).nodes; assert.deepEqual([f.sessions, f.helpers], [there.filter(n => !n.parent).length, there.filter(n => n.parent).length]); assert(f.helpers > f.sessions); assert.equal(f.today.waits, times.size); assert(Math.abs(f.today.longest - longest) <= 150 && Math.abs(f.today.waited - waited) <= 400, JSON.stringify([f, longest, waited])); assert(figures(f, true).list.every(l => l[2] === 'sample run'));
+  ok('the figures for the card: lead sessions and helpers by one rule, waits, the longest one and the total time with a cat at the door, each with its period; what is not known is left out, and nothing but numbers passes');
 }
 
 // the same project looks the same, today, tomorrow and in the next version, and its name does not leave the server
