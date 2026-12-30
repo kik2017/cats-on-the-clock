@@ -129,6 +129,9 @@ export async function tall(ok) {
         const name = document.getElementById('name').getBoundingClientRect(), s = document.getElementById('source').getBoundingClientRect(); if (!name.width) out.push('no name'); else if (document.getElementById('hidden').scrollHeight > document.getElementById('hidden').clientHeight + 1) out.push('the line about cats not shown is cut'); else if (name.left < s.right || name.left - s.right > 30) out.push('the name is not beside the label'); return out; })()`);
       assert.deepEqual(bad, [], 'the header at ' + w);
     }
+    // narrower than that its buttons stand closer together, or take a second line: none of them is outside the window, with wide letters neither
+    await b.size(700, 700); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6);
+    for (const letters of ['its own letters', 'wide letters']) { if (letters === 'wide letters') await widen(b); for (const w of [620, 640, 660, 680, 700, 720, 739, 740, 768, 819, 820]) for (const h of [360, w, w + 80]) { await b.size(w, h); await frames(b); assert.deepEqual(await b.run(`[...document.querySelectorAll('header > :not(nav), nav > *')].map(e => [e.id || e.className, e.getBoundingClientRect()]).filter(([, r]) => r.width && (r.left < 0 || r.right > innerWidth || r.top < 0)).map(([n]) => n)`), [], `outside the window at ${w} by ${h}, ${letters}`); } }
     // the Key: inside the window at any size, also at 200 % zoom, and readable to its last line
     for (const [w, h] of [[400, 700], [620, 700], [640, 360], [700, 700], [771, 700], [853, 480], [960, 540], [1024, 768], [1200, 600], [1279, 720], [1280, 720], [1366, 600], [1600, 900]]) {
       // at once when it opens, and still when the header has become another line higher

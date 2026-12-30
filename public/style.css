@@ -178,6 +178,9 @@ body.tall { width: var(--w); transform: translate(0); } .tall #view { width: var
 .tall:has(.paper:not([hidden])) #quiet { display: none; } .tall #quiet, .tall #lost { width: max-content; max-width: 70%; left: 46%; }
 
 @media (max-width: 819px) { #hidden:not(:empty) { display: none; } }
+/* all buttons of the bar stay in the window: first they stand closer together, and what still does not fit goes onto a second line */
+@media (min-width: 620px) and (max-width: 739px) { .high header { padding-left: 14px; padding-right: 14px; } body:not(.tall) nav button, body:not(.tall) nav summary { padding: 12px 3.5px; } }
+@media (max-width: 819px) { nav { flex-wrap: wrap; } }
 /* The name, small beside the source label. The two views made for clips (tall, and ?wide) leave it out of the picture; the
    tall one has it at the end of its menu. */
 header .name { color: var(--paper); font-size: 14px; white-space: nowrap; opacity: .82; } #name { margin-left: -8px; }
