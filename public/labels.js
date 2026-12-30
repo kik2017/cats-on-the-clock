@@ -82,7 +82,8 @@ export class Labels {
       // where that place is taken, in a full house, it hangs over the desk as in the wide room
       const beside = lead && frame.tall;
       // there it may be as long as the bare floor beside it, up to where a clip is covered or the queue comes up the aisle
-      const free = beside && !office.aisle ? Math.max(3.4, Math.min(6.2, ((1 - frame.safe.right) * w - (v.set(d.x + d.desk.w / 2 + 0.1, 0.72, d.z).project(camera).x + 1) / 2 * w) / p - 0.15)) : 3.4;
+      // (nearly to the end of it with the whole office in view, where it is far away and a wide letter makes a name too long)
+      const floor = beside && !office.aisle ? ((1 - frame.safe.right) * w - (v.set(d.x + d.desk.w / 2 + 0.1, 0.72, d.z).project(camera).x + 1) / 2 * w) / p : 0, free = Math.max(3.4, this.whole && floor > 6.35 ? Math.min(9, floor - 0.05) : Math.min(6.2, floor - 0.15));
       this.put('n' + id, `card${lead ? ' lead' : ''}${far ? ' far' : ''} ${s}`, d.x + Math.sin(d.yaw) * back, beside ? 0.72 : y, d.z + Math.cos(d.yaw) * back, name + under + more, { else: beside ? y : 0, side: beside ? (d.desk.w / 2 + 0.1) * p : 0, scale: k, rank: s === 'failed' ? 1 : lead ? 2 : 5, max: Math.max((beside ? free : lead ? 3.4 : 1.84) * p / k, !name && (s === 'failed' || s === 'done') ? 999 : app || s === 'failed' || s === 'done' ? 66 : 0) });      // a name may be cut short, "failed" never
     }
     const more = office.arranged?.queueMore;

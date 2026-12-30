@@ -466,7 +466,7 @@ let arrangeEvery = 0, last = 0;
 function draw() {
   renderer.render(scene, camera);
   if (drawn % 30 === 0 || held) labels.panels = [...document.querySelectorAll('header, #corners button, #pad:not([hidden]), #hand:not(:empty), #key[open], .paper:not([hidden])')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }));
-  labels.close = frame.tall && !moved && (view.kind === 'cat' || view.kind === 'team');
+  labels.close = frame.tall && !moved && (view.kind === 'cat' || view.kind === 'team'); labels.whole = !moved && view.kind === 'home';
   labels.floor = frame.tall && !moved && !labels.close ? paperTop() - 4 : Infinity;      // no ticket hangs lower; close to one cat the others' may run out of the picture
   labels.draw(office, camera, frame.w, frame.h, now());
   card.draw(); hand.draw(); tour.draw(); staff.draw(); if (moved) wayBack(); placePad();

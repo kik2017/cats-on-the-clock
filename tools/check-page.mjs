@@ -104,7 +104,9 @@ export async function tall(ok) {
       }
     }
     // no lead's name is cut short while the floor beside it is bare: only where its card reaches the part a clip covers. The word for a state is never cut
-    for (const [w, h] of [[360, 740], [390, 844], [720, 1280]]) { await b.size(w, h); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); await until(b, `document.querySelectorAll('.label.card.lead b').length === 4`, 'four names of leads'); await still(b); const cut = await b.run(`[...document.querySelectorAll('.label.card.lead b')].map(e => [e.textContent, e.scrollWidth - e.clientWidth, Math.round(innerWidth * ${SAFE.right} - e.closest('.label').getBoundingClientRect().right)])`); assert(cut.every(c => c[1] <= 1 || c[2] < 8), `a name is cut beside bare floor at ${w}: ${cut}`);
+    for (const [w, h] of [[360, 640], [360, 740], [390, 844], [720, 1280]]) { await b.size(w, h); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); 
+      const whole = async letters => { await until(b, `document.querySelectorAll('.label.card.lead b').length === 4`, 'four names of leads'); await still(b); const cut = await b.run(`[...document.querySelectorAll('.label.card.lead b')].map(e => [e.textContent, e.scrollWidth - e.clientWidth, Math.round(innerWidth * ${SAFE.right} - e.closest('.label').getBoundingClientRect().right)])`); assert(cut.every(c => c[1] <= 1 || c[2] < 8), `a name is cut beside bare floor at ${w} by ${h}, ${letters}: ${cut}`); };
+      const names = () => b.run(`document.getElementById('btnNames').click()`); await whole('its own letters'); await names(); await until(b, `!document.querySelector('.label.card.lead b')`, 'no names'); await widen(b); await names(); await whole('wide letters');
       const words = await b.run(`(() => { const s = document.createElement('style'); s.textContent = '.label.card span { letter-spacing: 1.5px }'; document.head.append(s); return [...document.querySelectorAll('.label.failed span.s, .label.done span.s')].map(e => [e.textContent, e.scrollWidth - e.clientWidth]); })()`); assert(words.length && words.every(c => c[1] <= 1), `the word for a state is cut at ${w}: ${words}`); }
     await b.size(720, 1280); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6);
     // the setting reaches the wall, as paint and as nothing else, and the paper is explained and said in words
@@ -349,6 +351,9 @@ export async function corners(ok) {
       // the photo opens the paper that the bar opened before, and the way back makes room for it
       await press1('btnDoor'); if (w >= 620) for (const [id, paper] of [['btnShare', 'share'], ['btnStaff', 'staff']]) { await press1(id); await until(b, `!document.getElementById('${paper}').hidden`); await clear(paper + ' open' + size); await press1(id); }
     }
+    // beside a paper in a narrow window there is little room for the two, and less with wide letters
+    await b.size(700, 700); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); await b.run(`document.getElementById('btnDoor').click()`);
+    for (const letters of ['its own letters', 'wide letters']) { if (letters === 'wide letters') await widen(b); for (const [id, paper] of [['btnShare', 'share'], ['btnConnect', 'sheet']]) { await press(b, '#' + id); await until(b, `!document.getElementById('${paper}').hidden`); for (const w of [620, 640, 660, 680, 700, 720]) { await b.size(w, 700); await clear(`${paper} open at ${w} by 700, ${letters}`); } await press(b, '#' + id); } }
     // no ticket on YOU: with a helper, a lead and one from the pantry at the front of the queue
     const onSign = free.replace(/const mine = [\s\S]*return out/, `for (const t of document.querySelectorAll('.label.ticket')) { const r = t.getBoundingClientRect(); if (hit(r, sign)) out.push(t.textContent + ' covers YOU'); if (r.left < 0 || r.right > W || r.bottom > innerHeight) out.push(t.textContent + ' leaves the window'); } return out`);
     for (const [w, h] of [[1920, 1080], [1600, 900], [1366, 768], [1280, 800], [1024, 768], [800, 800], [700, 700]]) {
