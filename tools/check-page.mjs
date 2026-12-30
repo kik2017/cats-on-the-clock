@@ -10,14 +10,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { browser, installed } from './shots.mjs';
+import { browser, guard, installed, started } from './shots.mjs';
 import { standin } from './standin.mjs';
 const PORT = 58475, PAGE = `http://127.0.0.1:${PORT}/`, here = path.dirname(fileURLToPath(import.meta.url)), sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export async function office(work) {
   const app = spawn(process.execPath, [path.join(here, '..', 'server.mjs')], { env: { ...process.env, OFFICE_PORT: String(PORT), OFFICE_DASHBOARD: 'http://127.0.0.1:58476', OFFICE_START_ENGINE: '0', OFFICE_SIGN: 'THE NIGHT SHIFT' }, stdio: ['ignore', 'pipe', 'inherit'] });
-  let b;
-  try { await new Promise(r => app.stdout.on('data', d => { if (String(d).includes('cats on the clock: ')) r(); })); b = await browser(); await work(b, app); assert.deepEqual([...new Set(b.log)].filter(m => !(app.killed && m.startsWith('Failed to load resource'))), [], 'the page complained'); }
+  let b; started.add(app);
+  try { await new Promise((r, no) => { app.on('exit', () => { started.delete(app); no(new Error('the office did not start')); }); app.stdout.on('data', d => { if (String(d).includes('cats on the clock: ')) r(); }); }); b = await browser(); await work(b, app); assert.deepEqual([...new Set(b.log)].filter(m => !(app.killed && m.startsWith('Failed to load resource'))), [], 'the page complained'); }
   finally { await b?.close(); app.kill(); }
 }
 const MOST = 40000;
@@ -59,6 +59,8 @@ const SAFE = { top: 0.10, bottom: 0.80, right: 0.87 };      // what TikTok's own
 // a picture is measured when it stands still: a slow or busy computer takes longer over the way there
 const PLACES = `JSON.stringify([__office.camera.position.toArray().map(v => +v.toFixed(2)), ...[...document.querySelectorAll('.label, .paper:not([hidden]), #source')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; })])`;
 async function still(b, most = 60000) { let was = null; for (const end = Date.now() + most; Date.now() < end; await sleep(250)) { await frames(b); const is = await b.run(PLACES); if (is === was && !(await b.run('__office.moving'))) return; was = is; } }
+// Letters as wide as those of a Linux that has none of the page's own (DejaVu Sans), on any machine: there words take the most room
+const widen = b => b.run(`(() => { const e = document.createElement('b'), s = document.createElement('style'); e.textContent = 'Back to the whole office'; e.style.cssText = 'position: fixed; font-weight: 600; font-size: 14px; white-space: nowrap'; document.body.append(e); s.textContent = '* { letter-spacing: ' + Math.max(0, (189.5 - e.getBoundingClientRect().width) / 24 / 14).toFixed(3) + 'em }'; e.remove(); document.head.append(s); })()`);
 export async function tall(ok) {
   let n = 0;
   const look = async (b, what, { room = false, says = 'SAMPLE' } = {}) => {
@@ -218,29 +220,34 @@ export async function hands(ok) {
   try {
     await office(async b => {
       const key = async (k, code) => { for (const type of ['rawKeyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code }); await frames(b); }, known = () => until(b, '__office.sheet.open && __office.sheet.info?.tools', 'the panel with both tools'), at = () => b.run(`(e => e === document.body ? 'nowhere' : e.id || e.dataset.key || e.parentElement.id + (e.dataset.id ? ' button' : ''))(document.activeElement)`), names = () => b.run(`[__office.stats().names, document.getElementById('btnNames').getAttribute('aria-pressed') === 'true', document.getElementById('labels').textContent.includes('Made-up name')]`);
+      // The stand-in shares this program's thread, and the office waits four seconds for an engine. On a slow machine it is late now and then: the
+      // panel says so and still has its button, which is pressed again, as a person would
+      const late = async (what, i) => { const said = await b.run(`document.querySelector('#sheet .bad')?.textContent`); assert(i < 6 && /^The engine (did not answer|is not ready)\./.test(said), `${what}: ${said}`); };
+      const plan = async tool => { for (let i = 1; ; i++) { await press(b, `[data-key=install-${tool}]`); await until(b, `document.querySelector('[data-key=press-${tool}], #sheet .bad')`, 'what will change'); if (await b.run(`!!document.querySelector('[data-key=press-${tool}]')`)) return; await late('what will change', i); } };
+      const connect = async (tool, done, what) => { for (let i = 1; ; i++) { await plan(tool); await press(b, `[data-key=press-${tool}]`); await until(b, `(${done}) || document.querySelector('#sheet .bad')`, what); if (await b.run(`!!(${done})`)) return; await late(what, i); } };
       await b.size(1600, 900); await b.go(PAGE + '?motion'); await b.run(`localStorage.setItem('office.welcomed', '1')`); await b.go(PAGE + '?motion');
       // nothing is connected, so the panel comes by itself: Escape shuts it, wherever the keyboard is
       await known(); await until(b, `__office.office.cats.size === 3 && document.getElementById('labels').textContent.includes('Made-up name')`, 'three cats with their names'); assert.equal(await at(), 'nowhere'); await key('Escape', 27); assert.equal(await b.run('__office.sheet.open'), false, 'Escape leaves a panel open that came by itself');
-      await b.run(`document.getElementById('btnConnect').focus(); document.getElementById('btnConnect').click()`); await known(); await press(b, '[data-key=install-claude]'); await until(b, `document.querySelector('#sheet pre')`, 'the preview'); await b.run(`document.querySelector('#sheet pre').focus()`);
+      await b.run(`document.getElementById('btnConnect').focus(); document.getElementById('btnConnect').click()`); await known(); await plan('claude'); await b.run(`document.querySelector('#sheet pre').focus()`);
       await b.run(`__office.sheet.html = null; __office.sheet.draw()`); assert.equal(await at(), 'pre-claude', 'the preview loses the keyboard when the panel is drawn again'); await key('Escape', 27); assert.equal(await b.run('__office.sheet.open'), false); assert.equal(await at(), 'btnConnect');
       // the tour, with names switched off during it, and with names off before it
       assert.deepEqual(await names(), [true, true, true]); await b.run(`document.getElementById('btnTour').focus(); document.getElementById('btnTour').click()`); await until(b, `!document.getElementById('tour').hidden`, 'the tour'); await press(b, '#btnNames'); await key('Escape', 27); await sleep(900); await frames(b); await comes(names, [false, false, false], 'names came back after the tour'); assert.equal(await at(), 'btnTour');
       await press(b, '#btnTour'); await comes(async () => (await names()).slice(0, 2), [true, true]); await press(b, '#tour .skip'); await sleep(900); await frames(b); await comes(names, [false, false, false]); await press(b, '#btnNames');
       // a card and Connect both open: Escape shuts the one the keyboard is in, and never takes the keyboard out of an open panel
-      await b.run(`document.getElementById('btnConnect').focus(); document.getElementById('btnConnect').click()`); await known(); await b.run(`__office.card.open([...__office.office.cats.keys()][0]); document.querySelector('#sheet [data-key=check]').focus()`); assert.equal(await at(), 'check');
+      await b.run(`document.getElementById('btnConnect').focus(); document.getElementById('btnConnect').click()`); await known(); await until(b, '__office.office.cats.size === 3', 'the cats, back after the tour'); await b.run(`__office.card.open([...__office.office.cats.keys()][0]); document.querySelector('#sheet [data-key=check]').focus()`); assert.equal(await at(), 'check');
       const both = () => b.run('[__office.sheet.open, __office.card.id !== null]'); assert.deepEqual(await both(), [true, true]); await key('Escape', 27); assert.deepEqual(await both(), [false, true], 'Escape shuts the card while the keyboard is in the panel'); assert.equal(await at(), 'btnConnect'); await key('Escape', 27); assert.deepEqual(await both(), [false, false]);
       // the session of an open card ends, and its cat goes
       await b.run(`__office.card.open([...__office.office.cats.keys()][1])`); assert.equal(await at(), 'card'); nodes = nodes.filter(n => n.id !== 'n2'); engine.push(); await comes(() => b.run('__office.card.id'), null, 'the card of a session that is gone stays open'); await comes(at, 'cats button');
       await b.size(720, 1280); await until(b, `document.body.classList.contains('tall')`, 'the tall view'); for (const [open, shut] of [['btnConnect', '#sheet .shut'], ['btnStaff', '#staff .shut'], ['btnTour', '#tour .skip']]) { await press(b, '#btnMenu'); await b.run(`document.getElementById('${open}').focus()`); await press(b, '#' + open); await until(b, `document.querySelector('${shut}')?.getClientRects().length`, shut); await b.run(`document.querySelector('${shut}').focus()`); await press(b, shut); await comes(at, 'btnMenu', open + ', tall'); }
       // the backup's file name can be read: ink on paper, wide and tall
-      for (const [w, h, tool] of [[1600, 900, 'claude'], [720, 1280, 'codex']]) { await b.size(w, h); engine.at.codex.hooks = 'partial'; await b.go(PAGE + '?motion'); await b.run(`__office.sheet.open || document.getElementById('btnConnect').click()`); await known(); if (tool === 'codex') await until(b, `/moved or replaced since you connected/.test(document.getElementById('sheet').textContent)`, 'the hint about a moved folder'); await press(b, `[data-key=install-${tool}]`); await press(b, `[data-key=press-${tool}]`); await until(b, `document.querySelector('#sheet code.name')`, 'the name of the backup');
+      for (const [w, h, tool] of [[1600, 900, 'claude'], [720, 1280, 'codex']]) { await b.size(w, h); engine.at.codex.hooks = 'partial'; await b.go(PAGE + '?motion'); await b.run(`__office.sheet.open || document.getElementById('btnConnect').click()`); await known(); if (tool === 'codex') await until(b, `/moved or replaced since you connected/.test(document.getElementById('sheet').textContent)`, 'the hint about a moved folder'); await connect(tool, `document.querySelector('#sheet code.name')`, 'the name of the backup');
         const [said, ink, paper, wide] = await b.run(`(e => [e.textContent, getComputedStyle(e).color, getComputedStyle(document.getElementById('sheet')).backgroundColor, e.getBoundingClientRect().right <= innerWidth])(document.querySelector('#sheet code.name'))`), light = c => c.match(/\d+/g).slice(0, 3).reduce((s, v) => s + Number(v), 0);
         assert.match(said, /\.bak-/); assert(Math.abs(light(ink) - light(paper)) > 300 && wide, `the backup's name cannot be read at ${w}: ${ink} on ${paper}`); }
       ok('the name of the backup can be read, wide and tall');
       // the first visit: connected from the welcome, and the page loaded again without closing it
       const room = () => b.run(`[document.getElementById('source').textContent.trim(), __office.sheet.open, __office.sheet.first]`), again = () => b.go(PAGE + '?motion');
       await b.size(1600, 900); engine.at.claude.hooks = engine.at.codex.hooks = 'missing'; engine.at.codex.reading = false; await b.run(`localStorage.removeItem('office.welcomed')`); await again(); await comes(room, ['SAMPLE', true, true]); await again(); await comes(room, ['SAMPLE', true, true]);
-      await press(b, '[data-key=install-claude]'); await press(b, '[data-key=press-claude]'); await until(b, `document.querySelector('#sheet [data-key=live]')?.textContent === 'Show my sessions'`, 'Show my sessions'); assert.deepEqual(await room(), ['SAMPLE', true, true]);
+      await connect('claude', `document.querySelector('#sheet [data-key=live]')?.textContent === 'Show my sessions'`, 'Show my sessions'); assert.deepEqual(await room(), ['SAMPLE', true, true]);
       await again(); await until(b, '__office.office.cats.size', 'the cats'); await sleep(1500); await comes(room, ['LIVE', false, false], 'the welcome and the sample come back although a tool is connected'); ok('after a tool was connected on the first visit, the page opens on the live room');
       ok('Escape shuts whatever is open, also a panel that came by itself; the keyboard keeps its place when a panel is drawn again, shut, or loses its cat; names switched off stay off after the tour');
     });
@@ -275,7 +282,7 @@ export async function door(ok) {
       // the live office behind another tab: a cat comes to the door, and a click on the window brings the office forward
       await b.run(`localStorage.setItem('office.welcomed', '1')`); await b.go(PAGE + '?motion'); await until(b, '__office.office.cats.size === 2', 'two cats'); await toggle(); await comes(says, 'Nobody is waiting'); assert.equal(await label(), 'LIVE');
       const [door] = await windows(), other = await b.send('Target.createTarget', { url: 'about:blank#other' }), front = () => b.run('document.visibilityState'); await b.send('Target.activateTarget', other); await comes(front, 'hidden');
-      nodes = [person('a', 'waiting'), person('b', 'working')]; engine.push(); await until(b, `/^1 waiting for you 01:\\d\\d Made-up a Claude$/.test(${D}.says.innerText.replace(/\\s+/g, ' ').trim())`, 'the cat at the door'); const sent = engine.asked.length;
+      nodes = [person('a', 'waiting', { waitingSince: Date.now() - 65e3 }), person('b', 'working')]; engine.push(); await until(b, `/^1 waiting for you 01:\\d\\d Made-up a Claude$/.test(${D}.says.innerText.replace(/\\s+/g, ' ').trim())`, 'the cat at the door'); const sent = engine.asked.length;
       const { sessionId } = await b.send('Target.attachToTarget', { targetId: door.targetId, flatten: true }); await clickAt(b, 60, 120, sessionId);
       await comes(front, 'visible', 'a click does not bring the office forward'); assert.deepEqual([engine.asked.slice(sent), engine.presses], [[], []], 'the click asked for something');
       await engine.drop(); await comes(label, 'DISCONNECTED'); assert.match(await says(), /^No data since \d\d:\d\d$/); await engine.listen(); await comes(label, 'LIVE');
@@ -298,7 +305,7 @@ export async function card(ok) {
       const S = '__office.share', click = w => b.run(`document.querySelector('#share [data-do=${w}]').click()`), said = () => b.run(S + '.said'), words = async () => (await said()).map(w => w[0]);
       // every word is on the picture and none stands on another one; SAMPLE lies under them on purpose
       const tidy = async (w, h) => { const all = await said(); for (const [t, x0, y0, x1, y1] of all) assert(x0 >= 0 && y0 >= 0 && x1 <= w && y1 <= h, `"${t}" runs out of the picture`); const rest = all.filter(a => a[0] !== 'SAMPLE'); rest.forEach((p, i) => rest.slice(i + 1).forEach(q => assert(p[3] <= q[1] + 1 || q[3] <= p[1] + 1 || p[4] <= q[2] + 3 || q[4] <= p[2] + 3, `"${p[0]}" stands on "${q[0]}"`))); };
-      const saved = async (name, w, h) => { await click('save'); const file = path.join(into, name); for (let i = 0; i < 100 && !(fs.existsSync(file) && fs.statSync(file).size > 5e4); i++) await sleep(100); const png = fs.readFileSync(file); assert.deepEqual([png.toString('latin1', 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ['PNG', w, h]); return png.length; };
+      const saved = async (name, w, h) => { await click('save'); const file = path.join(into, name); for (const end = Date.now() + MOST; !(fs.existsSync(file) && fs.statSync(file).size > 5e4) && Date.now() < end;) await sleep(100); const png = fs.readFileSync(file); assert.deepEqual([png.toString('latin1', 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ['PNG', w, h]); return png.length; };
       await b.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: into }); const d = new Date(), date = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
       await b.size(1600, 900); await b.go(PAGE); await b.run(`localStorage.setItem('office.welcomed', '1')`); await b.go(PAGE + '?motion'); await until(b, '__office.office.queue.length === 6', 'the cats'); await sleep(500); const asked = engine.asked.length;
       await press(b, '#btnShare'); await until(b, S + '.said.length > 8', 'the picture'); let w = await words(); for (const t of ['7', 'lead sessions', '1', 'helpers they started'.replace('helpers', 'helper'), 'last 12 hours', '14', 'times a cat queued at my door', '1 h 2 min', 'the longest wait of one cat', '1 h 30 min', 'total time with a cat at my door', 'The total counts time with several cats at the door only once.', 'cats on the clock  © 2026 @waitingonthecat']) assert(w.includes(t), `"${t}" is not on the picture`); assert.equal(w.filter(t => t === 'today').length, 3); assert(w.some(t => /recording since before midnight, 10 min of it not recorded\.$/.test(t)));
@@ -333,7 +340,7 @@ export async function corners(ok) {
         if (r.left < 0 || r.right > W || r.bottom > innerHeight) out.push(n + ' leaves the window'); if (!e.contains(top)) out.push(n + ' is covered by ' + (top?.id || top?.className)); if (r.top < head.bottom - 1 || r.top > head.bottom + 90) out.push(n + ' is not just under the bar'); if (hit(r, sign)) out.push(n + ' covers YOU');
         for (const t of [...document.querySelectorAll('.label'), ...papers, ...document.querySelectorAll('header > *, nav > *'), ...mine]) if (t !== e && getComputedStyle(t).visibility !== 'hidden' && t.getClientRects().length && hit(r, t.getBoundingClientRect())) out.push(n + ' lies on ' + (t.id || t.textContent)); }
       return out; })()`;
-    const clear = async what => { await still(b); assert.deepEqual(await b.run(free), [], what); };
+    const clear = async what => { await still(b); await comes(() => b.run(free), [], what); };      // cards look where the buttons are at every 30th picture only
     for (const [w, h] of [[1600, 900], [1280, 800], [1024, 768], [700, 700], [600, 700], [390, 844], [360, 640]]) {
       const size = ` at ${w} by ${h}`, press1 = id => b.run(`document.getElementById('${id}').click()`); await b.size(w, h); await b.go(PAGE + '?sample&motion'); await seek(b, 39.6); await clear('the whole office' + size); assert.equal(await back(), false, 'a way back from the whole office' + size);
       await press1('btnDoor'); assert.equal(await back(), WAY, 'no way back from your door' + size); await clear('your door' + size); await press1('btnBack'); assert.equal(await back(), false); await still(b); const home = await b.run('__office.camera.position.toArray()');
@@ -401,7 +408,7 @@ export async function treats(ok) {
     const tells = () => b.run(`(async () => { const { sampleFigures } = await import('/sample.js'), o = __office; return JSON.stringify([o.office.arranged.staff, o.office.arranged.counts, o.office.queue, [...o.office.pantry], document.getElementById('counts').innerText, document.getElementById('hidden').innerText, [...document.querySelectorAll('.label.ticket')].map(e => [e.querySelector('span')?.textContent, e.style.visibility]), sampleFigures(o.stats().t, 0), { ...localStorage }, { ...sessionStorage }, document.cookie]); })()`);
     for (const [w, h, hand, view] of [[1600, 900, mouse, ''], [1280, 800, mouse, 'btnPantry'], [700, 700, mouse, ''], [600, 700, finger, 'btnPantry'], [390, 844, finger, ''], [360, 640, finger, 'btnPantry'], [1080, 1920, mouse, 'btnPantry']]) {
       const size = ` at ${w} by ${h}`; await b.size(w, h, hand === finger); await b.send('Emulation.setTouchEmulationEnabled', { enabled: hand === finger }); await b.go(PAGE + '?sample&motion'); await notes(); await seek(b, 39.6); if (view) await b.run(`document.getElementById('${view}').click()`); await still(b);
-      const before = await tells(), asked = () => b.run(`performance.getEntriesByType('resource').map(e => e.name).filter(n => !/\\.js$/.test(n)).length`), was = await asked(), pantryCat = 'Receipts';
+      await until(b, `performance.getEntriesByType('resource').some(e => e.name.endsWith('/sign'))`, 'the last thing the page asks for by itself'); const before = await tells(), asked = () => b.run(`performance.getEntriesByType('resource').map(e => e.name).filter(n => !/\\.js$/.test(n)).length`), was = await asked(), pantryCat = 'Receipts';
       assert.deepEqual([await has(), await line()], [null, '']); await hand(...await at(pantryCat)); await comes(open, pantryCat, 'with empty hands a click opens the card' + size); await b.run('__office.card.close()'); await still(b);
       for (const [i, kind] of [[0, 'snacks'], [1, 'drinks']]) {
         await hand(...await at(i)); await comes(has, kind, `machine ${i}${size}`); assert.equal(await open(), null); assert.match(await line(), /^(You have an? [a-z ]+\. )?Click a cat to give it Put it back$/);
@@ -465,8 +472,13 @@ export async function slide(ok) {
     const { down, up, mouse, click, drag, finger, at, far, way, view, arrow, fresh } = hand(b);
     const HOW = { key: { on: down, off: up }, pad: { on: async k => { const p = await arrow(k); await mouse('mouseMoved', ...p); await mouse('mousePressed', ...p); }, off: async k => mouse('mouseReleased', ...await arrow(k)) }, finger: { on: async k => finger('touchStart', [await arrow(k)]), off: () => finger('touchEnd', []) } };
     const WAY = { Left: [1, 0], Right: [-1, 0], Up: [0, 1], Down: [0, -1] };      // what lay in the middle goes the other way
+    // The page itself writes down where the view is at every picture. A reading from here can come seconds late on a slow machine, and by then
+    // the view may lie at the edge of the floor, where it is right to stop. on: it still goes half a second and four pictures after the
+    // press, when a short tap is long over
+    const TRACE = `(() => { if (!window.trace) { for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { window.pressed ??= performance.now(); }, true); (function look() { const m = __office.middle(); window.trace?.push([performance.now(), m.x, m.z]); requestAnimationFrame(look); })(); } window.trace = []; window.pressed = null; })()`;
+    const on = `(() => { const seen = window.pressed === null ? [] : window.trace.filter(q => q[0] > window.pressed), a = seen.find((q, i) => i >= 4 && q[0] > window.pressed + 500), b = seen.at(-1); return !!a && Math.hypot(a[1] - b[1], a[2] - b[2]) > 0.3; })()`;
     const goes = async (how, k, what) => {
-      const from = await at(); await HOW[how].on(k); await comes(async () => far(await at(), from) > 0.6, true, what + ' does not move'); const soon = await at(); await comes(async () => far(await at(), soon) > 0.3, true, what + ' does not go on while it is held'); await HOW[how].off(k);
+      await b.run(TRACE); const from = await at(); await HOW[how].on(k); await comes(async () => far(await at(), from) > 0.6, true, what + ' does not move'); await comes(() => b.run(on), true, what + ' does not go on while it is held'); await HOW[how].off(k);
       await still(b); const rest = await at(); await sleep(200); assert(far(await at(), rest) < 0.01, what + ' does not stop');
       const [x, y] = await b.run(`(() => { const o = __office, v = o.camera.position.clone().set(${from[0]}, 0, ${from[1]}).project(o.camera); return [v.x * o.camera.aspect, -v.y]; })()`), [wx, wy] = WAY[k]; assert(x * wx + y * wy > 0.02 && Math.abs(x * wy) + Math.abs(y * wx) < 0.12 * Math.abs(x * wx + y * wy) + 0.004, `${what} goes the wrong way: ${x.toFixed(3)}, ${y.toFixed(3)}`);
     };
@@ -570,6 +582,6 @@ export async function pageChecks(ok, ...only) {
   for (const name of only) if (!Object.hasOwn(PARTS, name)) throw new Error(`there is no part ${name}, only ${Object.keys(PARTS).join(', ')}`);
   if (process.env.OFFICE_NO_BROWSER) return console.log('skip  the checks in a browser: OFFICE_NO_BROWSER is set');
   if (!installed()) return console.log('skip  the checks in a browser: no Chrome or Edge here (OFFICE_BROWSER can name one)');
-  for (const [name, part] of Object.entries(PARTS)) if (!only.length || only.includes(name)) await part(ok);
+  for (const [name, part] of Object.entries(PARTS)) if (!only.length || only.includes(name)) await guard('the part ' + name, () => part(ok));
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) await pageChecks(t => console.log('ok  ' + t), ...process.argv.slice(2));

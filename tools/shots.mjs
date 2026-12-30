@@ -63,27 +63,42 @@ const hold = p => p.run(`(() => { const o = __office; o.seek(${AT}); o.run(); o.
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export const installed = () => BROWSERS.find(b => fs.existsSync(b));
+// A check waits for many things. If one never came, it would wait until somebody stops it; so when for five minutes no command goes to the
+// browser and no answer comes back, it ends and says where it was. The longest answer on a slow machine takes under a minute
+const doing = { at: 0, is: '', from: null };
+export const started = new Set();      // the programs of a check: they end with it
+export async function guard(name, work, most = 5 * 60e3) {
+  Object.assign(doing, { at: Date.now(), is: 'No command has gone to the browser yet.', from: null });
+  const watch = setInterval(() => {
+    if (Date.now() - doing.at < most) return;
+    const lines = (doing.from?.stack.match(/check[\w-]*\.mjs:\d+/g) ?? []).join(', from ');
+    fs.writeSync(2, `${name}: nothing has moved for ${Math.round(most / 1000)} seconds, so it ends here. ${doing.is}${lines && ' At ' + lines}\n`); for (const p of started) p.kill(); process.exit(1);
+  }, 1000);
+  try { return await work(); } finally { clearInterval(watch); }
+}
 // Draws with the graphics card, or in software: when OFFICE_SOFTWARE is set, and where a blank page gets no WebGL. A Linux
 // machine without a card gives none; Windows has a drawing program of its own for that
 let software = !!process.env.OFFICE_SOFTWARE;
 export async function browser() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'office-shots-'));
   const app = spawn(installed(), ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
-    '--hide-scrollbars', ...(software ? ['--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--enable-gpu', '--ignore-gpu-blocklist']), '--disable-background-timer-throttling', 'about:blank'], { stdio: 'ignore' });
+    '--hide-scrollbars', ...(software ? ['--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--enable-gpu', '--ignore-gpu-blocklist']), '--disable-background-timer-throttling', 'about:blank'], { stdio: 'ignore' }); started.add(app); app.on('exit', () => started.delete(app));
   let target;
   for (let i = 0; i < 240 && !target; i++) { await sleep(250); try { target = (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()).find(t => t.type === 'page'); } catch {} }
   if (!target) { app.kill(); throw new Error('the browser did not start'); }
   const ws = new WebSocket(target.webSocketDebuggerUrl), waiting = new Map(), log = [];
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
   let next = 0;
+  // a browser that has gone answers nothing more, also not the command to close: it may be gone before it says so
+  const gone = () => new Error('the browser has gone'); ws.onclose = () => { for (const w of waiting.values()) w.no(gone()); waiting.clear(); };
   ws.onmessage = e => {
     const m = JSON.parse(e.data), w = waiting.get(m.id);
     if (m.method === 'Runtime.exceptionThrown') log.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) log.push(m.params.args.map(a => a.value ?? a.description).join(' '));
     if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') log.push(m.params.entry.text + ' ' + (m.params.entry.url ?? ''));
-    if (w) { waiting.delete(m.id); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result); }
+    if (w) { waiting.delete(m.id); Object.assign(doing, { at: Date.now(), is: 'The last answer was to ' + w.what }); m.error ? w.no(new Error(m.error.message)) : w.ok(m.result); }
   };
-  const send = (method, params = {}, sessionId) => new Promise((ok, no) => { const id = ++next; waiting.set(id, { ok, no }); ws.send(JSON.stringify({ id, method, params, sessionId })); });      // sessionId: another window of this browser
+  const send = (method, params = {}, sessionId) => new Promise((ok, no) => { if (ws.readyState !== WebSocket.OPEN) return no(gone()); const id = ++next, what = `${method} ${String(params.expression ?? params.type ?? params.url ?? '').slice(0, 200)}`; waiting.set(id, { ok, no, what }); Object.assign(doing, { at: Date.now(), is: 'No answer to ' + what, from: new Error() }); ws.send(JSON.stringify({ id, method, params, sessionId })); });      // sessionId: another window of this browser
   await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable');
   if (process.env.OFFICE_SLOW) await send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.OFFICE_SLOW) });      // 20: as slow as a small machine without a graphics card
   const b = {
