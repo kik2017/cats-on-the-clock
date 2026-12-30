@@ -35,8 +35,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        # every part of tools/check-page.mjs stands here once (check.mjs looks). One after the other they take more than two hours
+        parts: [sound live hands door card pantry treats, corners, slide, pad, moved tall]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60      # drawn without a graphics card, the tall view alone takes a quarter of an hour
+    timeout-minutes: 90      # drawn without a graphics card, one of these takes up to an hour
     env:
       OFFICE_SOFTWARE: 1      # these machines have no graphics card
     steps:
@@ -46,7 +48,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - run: node tools/check-page.mjs
+      - run: node tools/check-page.mjs ${{ matrix.parts }}
 
   download:
     strategy:

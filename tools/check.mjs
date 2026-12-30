@@ -237,6 +237,8 @@ function release() {
   assert.deepEqual(TARGETS, ['win-x64', 'win-arm64', 'darwin-x64', 'darwin-arm64', 'linux-x64', 'linux-arm64']); assert(Object.values(SUMS).every(s => /^[0-9a-f]{64}$/.test(s)) && new Set(Object.values(SUMS)).size === 6);
   assert(notes(text('CHANGELOG.md'), version).includes('The first release.') || version !== '1.0.0'); assert.throws(() => notes(text('CHANGELOG.md'), '0.0.1')); assert.throws(() => notes('## 2.0.0 (2027-01-01)\n\n## 1.0.0 (2026-01-01)\n\n- x\n', '2.0.0'));
   for (const f of fs.readdirSync(path.join(root, '.github', 'workflows'))) for (const [, used] of text('.github/workflows/' + f).matchAll(/uses:\s*(\S+)/g)) assert.match(used, /@[0-9a-f]{40}$/, `${f}: ${used} is not pinned to a commit`);
+  // the browser's checks are shared out among several machines there: none is left out, and none is run twice
+  const parts = text('tools/check-page.mjs').match(/\nconst PARTS = \{ (.*?) \}/)[1].split(', '), given = text('.github/workflows/checks.yml').match(/\n +parts: \[(.*)\]\n/)[1].split(/,? /); assert.deepEqual(given.toSorted(), parts.toSorted(), 'the parts in checks.yml');
   // only the job that makes the draft may write, and it runs nothing of ours
   const [, build, draft] = text('.github/workflows/release.yml').match(/\n  build:\n([^]*)\n  draft:\n([^]*)$/); assert(!/write/.test(build)); assert(/retention-days: 1\n/.test(build), 'the files handed on are kept for more than a day'); assert(/contents: write/.test(draft)); assert(!/checkout|setup-node|\bnode\b|npm/.test(draft), 'the job that may write runs code');
   assert(/gh release create .*--draft/.test(draft)); assert(!/--draft=false|release edit/.test(text('.github/workflows/release.yml')));
