@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1 (2026-12-30)
+
+- `Back to the whole office` and `Take a photo` stay inside a narrow window, also while the picture or `Connect` is open.
+- Every button of the bar can be reached in a narrow window. `Key` and `Connect` could run out of it.
+- In the tall view, a name beside a desk uses the free floor next to it before it is cut short.
+
 ## 1.1.0 (2026-12-30)
 
 - `Cat CCTV` puts your door in a small window that stays on top of your other programs: the cat that has waited longest, how many wait, and its clock. A click on it brings the office forward. In a browser that cannot keep a window on top, it is an ordinary small window and says so.
