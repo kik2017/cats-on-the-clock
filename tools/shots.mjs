@@ -63,10 +63,13 @@ const hold = p => p.run(`(() => { const o = __office; o.seek(${AT}); o.run(); o.
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export const installed = () => BROWSERS.find(b => fs.existsSync(b));
+// Draws with the graphics card, or in software: when OFFICE_SOFTWARE is set, and where a blank page gets no WebGL. A Linux
+// machine without a card gives none; Windows has a drawing program of its own for that
+let software = !!process.env.OFFICE_SOFTWARE;
 export async function browser() {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'office-shots-'));
   const app = spawn(installed(), ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
-    '--hide-scrollbars', ...(process.env.OFFICE_SOFTWARE ? ['--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--enable-gpu', '--ignore-gpu-blocklist']), '--disable-background-timer-throttling', 'about:blank'], { stdio: 'ignore' });
+    '--hide-scrollbars', ...(software ? ['--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--enable-gpu', '--ignore-gpu-blocklist']), '--disable-background-timer-throttling', 'about:blank'], { stdio: 'ignore' });
   let target;
   for (let i = 0; i < 240 && !target; i++) { await sleep(250); try { target = (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()).find(t => t.type === 'page'); } catch {} }
   if (!target) { app.kill(); throw new Error('the browser did not start'); }
@@ -83,7 +86,7 @@ export async function browser() {
   const send = (method, params = {}, sessionId) => new Promise((ok, no) => { const id = ++next; waiting.set(id, { ok, no }); ws.send(JSON.stringify({ id, method, params, sessionId })); });      // sessionId: another window of this browser
   await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable');
   if (process.env.OFFICE_SLOW) await send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.OFFICE_SLOW) });      // 20: as slow as a small machine without a graphics card
-  return {
+  const b = {
     log, send,
     size: (width, height, mobile = false) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile }),
     async go(url) { await send('Page.navigate', { url }); for (let i = 0; i < 300; i++) { await sleep(100); if (await this.run('!!window.__office').catch(() => false)) return; } throw new Error('the page did not start: ' + log.join(' | ')); },
@@ -91,6 +94,9 @@ export async function browser() {
     shot: async file => fs.writeFileSync(file, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')),
     async close() { try { await send('Browser.close'); } catch {} ws.close(); await sleep(600); app.kill(); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {} },
   };
+  if (await b.run(`!!document.createElement('canvas').getContext('webgl2')`)) return b;
+  await b.close(); if (software) throw new Error('this browser has no WebGL, not even in software');
+  console.log('note  no graphics card answers here: the browser draws in software'); software = true; return browser();
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
