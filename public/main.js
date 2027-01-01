@@ -385,7 +385,7 @@ function picture(format) {
   const to = format === 'tall' ? fit(one.bounds('home'), 0.05, 0.56, pad, false, size) : fit(one.bounds('home'), 0.16, 0.56, pad, false, size);
   camera.position.copy(to.position); camera.lookAt(to.target); camera.aspect = w / h; camera.updateProjectionMatrix();
   for (let i = 0; i < 40; i++) one.update(1 / 30, camera);
-  camera.updateMatrixWorld();
+  reach(one);
   renderer.setPixelRatio(1); renderer.setSize(w * 2, h * 2, false); renderer.render(scene, camera);
   paper.width = w; paper.height = h; const g = paper.getContext('2d'); g.imageSmoothingQuality = 'high'; g.clearRect(0, 0, w, h); g.drawImage(renderer.domElement, 0, 0, w, h);
   const spot = (x, y, z) => { at.set(x, y, z).project(camera); return { x: (at.x + 1) / 2, y: (1 - at.y) / 2 }; };
@@ -463,8 +463,15 @@ function step(dt) {
   office.update(dt, camera);
 }
 let arrangeEvery = 0, last = 0;
+// The lens sees from just before the room to just behind it, wherever it stands. The graphics card has only so many steps of depth, and nearly all of them lie
+// close to the lens: with a fixed start, from far away the layers of a rug, 4 mm apart, fell on the same step and showed in patches.
+const CLOSE = 0.5;      // as near as it ever sees: so a cat right before it is not cut away either
+function reach(one = office) {
+  camera.updateMatrixWorld(); const deep = one.bounds('all').map(q => -q.applyMatrix4(camera.matrixWorldInverse).z);
+  camera.near = Math.max(CLOSE, Math.min(...deep)); camera.far = Math.max(CLOSE * 2, ...deep); camera.updateProjectionMatrix();
+}
 function draw() {
-  renderer.render(scene, camera);
+  reach(); renderer.render(scene, camera);
   if (drawn % 30 === 0 || held) labels.panels = [...document.querySelectorAll('header, #corners button, #pad:not([hidden]), #hand:not(:empty), #key[open], .paper:not([hidden])')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => ({ x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }));
   labels.close = frame.tall && !moved && (view.kind === 'cat' || view.kind === 'team'); labels.whole = !moved && view.kind === 'home';
   labels.floor = frame.tall && !moved && !labels.close ? paperTop() - 4 : Infinity;      // no ticket hangs lower; close to one cat the others' may run out of the picture
@@ -504,7 +511,7 @@ requestAnimationFrame(tick);
 // For the picture script only: hold the clock, run the sample to a moment, choose a view.
 window.__office = {
   seek(t) { held = true; start('sample'); for (let s = 0; s < t; s += 1 / 30) step(1 / 30); },
-  office, camera, controls, middle, card, hand, sheet, staff, tour, door, share, renderer,
+  office, camera, controls, middle, draw, card, hand, sheet, staff, tour, door, share, renderer,
   hold(on = true) { run.hold = on; },
   view(kind, name) { const id = name && [...office.cats].find(([, a]) => a.node.name === name)?.[0]; look(kind, id, true); office.update(1e-6, camera); draw(); return { ...renderer.info.render }; },
   get moving() { return !!glide; },

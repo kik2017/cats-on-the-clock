@@ -98,11 +98,19 @@ function machine(kind) {
 }
 export const MACHINES = ['snacks', 'drinks'], RATTLE = 0.5;
 
+// No two colours end in the same plane, or nobody can say which of them is seen, and they flicker. So the strips on a wall go a little
+// past its end, and at a door both stop a little short of the frame, the wall first. In metres: too little to be seen as a step
+const LIP = 0.002;
+
 // your office from outside: a front with the door in it and YOU over it. The room has it, and so has Cat CCTV
 export function yourFront() {
   const w = 4.0, yw = 1.42, yh = 1.95, yH = 2.12, HALF = 1.05, front = new THREE.Group();
   const q = [], side = (w - yw) / 2;
-  for (const s of [-1, 1]) { const x = s * (w + yw) / 4; q.push(part(box(side, HALF, 0.16), PAINT.dado, [x, HALF / 2, -0.08]), part(box(side, yH - HALF, 0.16), PAINT.wall, [x, (yH + HALF) / 2, -0.08]), part(box(side, 0.055, 0.21), PAINT.petrol, [x, HALF, -0.075]), part(box(side, 0.13, 0.21), PAINT.petrol, [x, 0.065, -0.075]), part(box(side, 0.06, 0.2), PAINT.petrol, [x, yH + 0.03, -0.08])); }
+  for (const s of [-1, 1]) {      // the wall ends inside the strip on top of it
+    const x = s * (w + yw) / 4, wall = [side - LIP * 2, x + s * LIP], strip = [side, x + s * LIP];
+    q.push(part(box(wall[0], HALF, 0.16), PAINT.dado, [wall[1], HALF / 2, -0.08]), part(box(wall[0], yH + 0.01 - HALF, 0.16), PAINT.wall, [wall[1], (yH + 0.01 + HALF) / 2, -0.08]));
+    for (const [high, deep, y, z] of [[0.055, 0.21, HALF, -0.075], [0.13, 0.21, 0.065, -0.075], [0.06, 0.2, yH + 0.03, -0.08]]) q.push(part(box(strip[0], high, deep), PAINT.petrol, [strip[1], y, z]));
+  }
   front.add(mesh(q));
   const door = doorway(yw, yh, { leaf: PAINT.petrol, frame: PAINT.petrolDeep, inside: '#F3E2B8', thick: 0.17 }); front.add(door.object);
   const sw = 1.62, sh = 0.62, sy = yh + 0.17 + sh / 2 + 0.05;
@@ -130,7 +138,7 @@ export class Room {
     const back = this.backWall = new THREE.Group(); o.add(back);
     const dw = 1.2, dh = 1.75, p = [], seg = (x0, x1, y0, y1, c) => p.push(part(box(x1 - x0, y1 - y0, 0.2), c, [(x0 + x1) / 2, (y0 + y1) / 2, -0.1]));
     const dx = plan.door;
-    for (const [a, b] of [[ROOM.x0 - 0.2, dx - dw / 2], [dx + dw / 2, ROOM.x1]]) { seg(a, b, 0, HALF, PAINT.dado); seg(a, b, HALF, H, PAINT.wall); p.push(part(box(b - a, 0.055, 0.25), PAINT.petrol, [(a + b) / 2, HALF, -0.095]), part(box(b - a, 0.13, 0.25), PAINT.petrol, [(a + b) / 2, 0.065, -0.095])); }
+    for (const [a, b] of [[ROOM.x0 - 0.2, dx - dw / 2 - LIP * 2], [dx + dw / 2 + LIP * 2, ROOM.x1]]) { seg(a, b, 0, HALF, PAINT.dado); seg(a, b, HALF, H, PAINT.wall); p.push(part(box(b - a + LIP * 2, 0.055, 0.25), PAINT.petrol, [(a + b) / 2, HALF, -0.095]), part(box(b - a + LIP * 2, 0.13, 0.25), PAINT.petrol, [(a + b) / 2, 0.065, -0.095])); }
     seg(dx - dw / 2, dx + dw / 2, dh, H, PAINT.wall);
     p.push(part(box(W + 0.2, 0.05, 0.22), PAINT.petrol, [cx - 0.1, H + 0.025, -0.1]));
     back.add(mesh(p));
@@ -167,8 +175,8 @@ export class Room {
       part(soft(0.95, 1.05, 0.22, 0.09), PAINT.walnut, [-7.6, 1.32, 4.42], [-0.1, 0.5, 0]), part(soft(1.0, 0.2, 0.95, 0.08), PAINT.walnut, [-7.45, 0.85, 4.85], [0, 0.5, 0]), part(rod(0.07, 0.07, 0.75, 8), PAINT.petrolDeep, [-7.45, 0.4, 4.85]),
     ]));
     // the runner reaches one place past the last one waiting
-    this.runner = mesh([part(box(1, 0.022, 1.5), PAINT.runnerEdge, [0.5, 0.011, 0]), part(box(1, 0.026, 1.3), PAINT.runner, [0.5, 0.013, 0])], { cast: false }); this.runner.position.set(queueSpot(0).x - 1.0, 0, LANE); o.add(this.runner);
-    this.runEnd = mesh([part(box(0.1, 0.024, 1.5), PAINT.runnerEdge, [0, 0.0145, 0])], { cast: false }); o.add(this.runEnd);
+    this.runner = mesh([part(box(1, 0.022, 1.5), PAINT.runnerEdge, [0.5, 0.011, 0]), part(box(0.999, 0.026, 1.3), PAINT.runner, [0.5, 0.013, 0])], { cast: false }); this.runner.position.set(queueSpot(0).x - 1.0, 0, LANE); o.add(this.runner);
+    this.runEnd = mesh([part(box(0.1, 0.024, 1.5), PAINT.runnerEdge, [0, 0.0175, 0])], { cast: false }); o.add(this.runEnd);
 
     // the pantry: tiles on the floor, two machines, a bin and its name on the wall; as a side room it has a floor and a wall of its own
     const P = plan.pantry, nook = this.nook = new THREE.Group(), things = [], pw = P.x1 - P.x0, mid = (P.x0 + P.x1) / 2; o.add(nook);
@@ -177,7 +185,7 @@ export class Room {
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(pw, P.depth).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tiles })); ground.position.set(mid, 0.008, P.depth / 2); ground.receiveShadow = true; ground.userData.own = true; nook.add(ground);
     if (P.side) {
       nook.add(mesh([part(box(pw, 0.32, P.depth + 0.2), PAINT.petrol, [mid + 0.18, -0.177, P.depth / 2 - 0.05])]));
-      things.push(part(box(pw + 0.1, HALF, 0.2), PAINT.dado, [mid + 0.05, HALF / 2, -0.1]), part(box(pw + 0.1, H - HALF, 0.2), PAINT.wall, [mid + 0.05, (H + HALF) / 2, -0.1]), part(box(pw + 0.1, 0.055, 0.25), PAINT.petrol, [mid + 0.05, HALF, -0.095]), part(box(pw + 0.1, 0.13, 0.25), PAINT.petrol, [mid + 0.05, 0.065, -0.095]), part(box(pw + 0.1, 0.05, 0.22), PAINT.petrol, [mid + 0.05, H + 0.025, -0.1]));
+      things.push(part(box(pw + 0.1, HALF, 0.2), PAINT.dado, [mid + 0.05, HALF / 2, -0.1]), part(box(pw + 0.1, H - HALF, 0.2), PAINT.wall, [mid + 0.05, (H + HALF) / 2, -0.1]), part(box(pw + 0.1 + LIP * 2, 0.055, 0.25), PAINT.petrol, [mid + 0.05, HALF, -0.095]), part(box(pw + 0.1 + LIP * 2, 0.13, 0.25), PAINT.petrol, [mid + 0.05, 0.065, -0.095]), part(box(pw + 0.1, 0.05, 0.22), PAINT.petrol, [mid + 0.05, H + 0.025, -0.1]));
     } else things.push(part(box(0.07, 0.012, P.depth), PAINT.oakDeep, [P.x1, 0.006, P.depth / 2]), part(box(pw, 0.012, 0.07), PAINT.oakDeep, [mid, 0.006, P.depth]));
     this.machines = MACHINES.map((kind, i) => { const o = machine(kind); o.position.x = P.machines[i]; o.userData.rattle = 0; return o; });
     things.push(part(rod(0.17, 0.14, 0.5, 12), PAINT.petrol, [P.bin, 0.25, 0.32]), part(rod(0.18, 0.18, 0.04, 12), PAINT.petrolDeep, [P.bin, 0.52, 0.32]));

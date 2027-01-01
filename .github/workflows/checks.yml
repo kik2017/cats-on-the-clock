@@ -36,7 +36,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         # every part of tools/check-page.mjs stands here once (check.mjs looks). One after the other they take more than two hours
-        parts: [sound live hands door card pantry treats, corners, slide, pad, moved tall]
+        parts: [sound live hands door card pantry treats, corners, slide, pad, moved, depth tall]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90      # drawn without a graphics card, one of these takes up to an hour
     env:

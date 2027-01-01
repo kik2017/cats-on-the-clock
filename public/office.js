@@ -21,8 +21,9 @@ function rugFor(team) {
   return { x0: Math.min(-1.1, ...p.map(q => q.x - 0.72)) - M, x1: Math.max(1.1, ...p.map(q => q.x + 0.72)) + M, z0: LEAD.z - 1.15, z1: Math.max(LEAD.z + 0.9, ...p.map(q => q.z + 0.80)) + M };
 }
 
-// how far each layer of a rug reaches over its size, sideways and in depth: the edge, the rug, then the trim and the rug inside it
-const EDGES = [[[0.11, 0.11], [0, 0]], [[0.11, 0.11], [0, 0], [-0.13, -0.13], [-0.2, -0.2]], [[0.11, 0.11], [0, 0], [-0.12, 0], [-0.3, 0]]];
+// how far each layer of a rug reaches over its size, sideways and in depth: the edge, the rug, then the trim and the rug inside it.
+// No two end in the same place: of two colours in one plane nobody can say which is seen
+const EDGES = [[[0.11, 0.11], [0, 0]], [[0.11, 0.11], [0, 0], [-0.13, -0.13], [-0.2, -0.2]], [[0.11, 0.11], [0, 0], [-0.12, 0.002], [-0.3, 0.004]]];
 const STRETCH = 1.8, GLANCE = 1.7;      // seconds
 const TURN = 3.4, SAID = 2.5, CHOOSE = 5, BETWEEN = 9;      // in the pantry: one talks for a turn, its bubble a little shorter; so long at a machine, and so long until the next one goes
 const FALL = 0.32, LANDS = 0.55, ENJOYS = 3.4;      // a machine that is pressed: how long the thing falls, when it is in your hand, and how long a cat enjoys it
@@ -463,6 +464,7 @@ export class Office {
   // corners of the picture for the camera
   bounds(kind, id) {
     const box3 = (x0, x1, y0, y1, z0, z1) => [x0, x1].flatMap(x => [y0, y1].flatMap(y => [z0, z1].map(z => new THREE.Vector3(x, y, z))));
+    if (kind === 'all') { const p = this.plan, n = this.nook; return box3(p.x0 - 1, Math.max(p.x1, n.x1) + 1, -2, p.wall + 1, Math.min(this.room.want, this.room.back) - 2.5, Math.max(p.front, p.floor) + 1); }      // everything there is, with room to spare
     if (kind === 'door') { const last = this.plan.spot(Math.max(2, Math.min(7, this.queue.length - 1))); if (this.plan.name === 'tall') return [...box3(-8.9, Math.max(-1.0, last.x + 1.1), 0, 1.2, 6.2, 8.2), new THREE.Vector3(-7.3, -1.6, 9.0), new THREE.Vector3(-7.35, 3.0, 6.0)]; return [...box3(this.plan.x0 + 0.3, last.x + 1.3, 0, 1.8, 6.2, 8.3), new THREE.Vector3(-7.35, 3.0, 6.0)]; }
     if (kind === 'team') { const t = this.teams.get(id); if (t) { const s = this.plan.slots[t.slot]; const r = rugFor(t); return [...box3(s.x + r.x0, s.x + r.x1, 0, 0.8, s.z + r.z0, s.z + r.z1), new THREE.Vector3(s.x, 2.9, s.z - 2.7)]; } }
     if (kind === 'cat') { const a = this.cats.get(id); if (a && this.plan.name === 'tall') return box3(a.x - 2.7, a.x + 2.7, 0, 2.2, a.z - 1.6, a.z + 1.8); return a ? box3(a.x - 1.5, a.x + 1.5, 0, 2.0, a.z - 1.1, a.z + 1.3) : null; }

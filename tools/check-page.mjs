@@ -1,6 +1,6 @@
 // What only a browser can measure, in the sample run: the tall picture made for clips. It needs Chrome or Edge, and
 // starts an office of its own on a port of its own. Run by check.mjs, or alone: node tools/check-page.mjs
-// One part of it, or some: node tools/check-page.mjs tall (or sound, live, hands, door, card, corners, pantry, treats, slide, pad, moved)
+// One part of it, or some: node tools/check-page.mjs tall (or sound, live, hands, door, card, corners, pantry, treats, slide, pad, moved, depth)
 // On a machine that draws slowly everything here comes later, so nothing is looked at after a fixed time: `until` waits for a
 // thing to be there, `comes` for a reading to be right, `frames` for the page to have drawn. To try that: OFFICE_SOFTWARE=1 OFFICE_SLOW=20
 import assert from 'node:assert/strict';
@@ -585,7 +585,60 @@ export async function moved(ok) {
   });
 }
 
-const PARTS = { sound, live, hands, door, card, corners, pantry, treats, slide, pad, moved, tall };
+// What lies in front is seen in front, at every distance a hand can reach. Two things can spoil that, and both show as patches that come
+// and go while the room turns: two colours in one and the same plane, and a graphics card that has too few steps of depth left for
+// things that lie close together. The first is looked for in the shapes, the second is worked out from the lens, and then pictures are compared
+const TWINS = `(async gap => {      // pairs of faces that look the same way, overlap, have two colours and lie in one plane (gap: less than this apart, in metres)
+  const T = await import('three'), root = __office.office.object, planes = new Map(), found = new Map(), colour = new T.Color(); root.updateMatrixWorld(true);
+  root.traverse(m => { if (!m.isMesh || m.material.transparent) return; const { position: p, color: c } = m.geometry.attributes, ix = m.geometry.index, n = ix ? ix.count : p.count;
+    for (let i = 0; i < n; i += 3) { const id = [0, 1, 2].map(k => ix ? ix.getX(i + k) : i + k), at = id.map(k => new T.Vector3().fromBufferAttribute(p, k).applyMatrix4(m.matrixWorld)), face = at[1].clone().sub(at[0]).cross(at[2].clone().sub(at[0]));
+      if (face.length() < 1e-7 || face.normalize().y < -0.5) continue;      // the camera is never under the floor
+      const key = face.toArray().map(v => Math.round(v * 500)).join(); if (!planes.has(key)) planes.set(key, []);
+      planes.get(key).push({ face, at, far: face.dot(at[0]), colour: c ? colour.fromBufferAttribute(c, id[0]).getHexString() : 'picture ' + m.id }); } });
+  const shared = (a, b) => { let poly = a; for (let i = 0; i < 3 && poly.length; i++) { const [x, y] = b[i], [u, v] = b[(i + 1) % 3], side = q => (u - x) * (q[1] - y) - (v - y) * (q[0] - x); poly = poly.flatMap((s, j) => { const e = poly[(j + 1) % poly.length], p = side(s), q = side(e), t = p / (p - q); return [...p >= 0 ? [s] : [], ...(p >= 0) !== (q >= 0) ? [[s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t]] : []]; }); }
+    return poly.reduce((sum, p, i) => { const q = poly[(i + 1) % poly.length]; return sum + (p[0] * q[1] - q[0] * p[1]) / 2; }, 0); };      // the area two triangles have in common
+  for (const all of planes.values()) { const n = all[0].face, u = new T.Vector3(...Math.abs(n.x) > 0.8 ? [0, 1, 0] : [1, 0, 0]).cross(n).normalize(), v = n.clone().cross(u); all.sort((a, b) => a.far - b.far); for (const f of all) f.flat = f.at.map(p => [p.dot(u), p.dot(v)]);
+    all.forEach((a, i) => { for (let j = i + 1; j < all.length && all[j].far - a.far < gap; j++) { const b = all[j]; if (a.colour !== b.colour && shared(a.flat, b.flat) > 1e-5) found.set([a.colour, b.colour].sort().join(' and ') + ', facing ' + n.toArray().map(x => x.toFixed(2)), a.at[0].toArray().map(x => x.toFixed(2)).join()); } }); }
+  return [...found].map(([what, at]) => what + ', at ' + at); })`;
+// The page gets a few tools: __depth.set puts the camera somewhere as a hand would, .seen is the office's own picture from there, .best the
+// same with all steps of depth spent on the room, and .patches how many places of 8 by 8 dots are half or more another colour
+const DEPTH = `window.__depth = (() => { const o = __office, { camera: c, renderer: r } = o, gl = r.getContext(), render = r.render.bind(r), rad = Math.PI / 180; let scene; r.render = (s, lens) => { if (lens === c) scene = s; render(s, lens); }; o.draw(); r.render = render;
+  const read = () => { const { drawingBufferWidth: w, drawingBufferHeight: h } = gl, b = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
+  return { bits: gl.getParameter(gl.DEPTH_BITS),
+    set({ at: [x, y, z], round, steep, far }) { c.position.set(x + far * Math.sin(round * rad) * Math.cos(steep * rad), y + far * Math.sin(steep * rad), z + far * Math.cos(round * rad) * Math.cos(steep * rad)); c.lookAt(x, y, z); c.updateMatrixWorld(); o.office.update(1e-9, c); },      // a wall goes when the camera is behind it
+    seen() { o.draw(); return read(); },
+    best(far) { const { near, far: end } = c; c.near = Math.max(0.3, far - 45); c.far = far + 60; c.updateProjectionMatrix(); render(scene, c); c.near = near; c.far = end; c.updateProjectionMatrix(); return read(); },
+    patches(a, b) { const w = gl.drawingBufferWidth, places = new Map(); for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 40) { const k = (i / 4 % w >> 3) + 4096 * (Math.floor(i / 4 / w) >> 3); places.set(k, (places.get(k) ?? 0) + 1); } return [...places.values()].filter(n => n >= 32).length; } }; })(); 1`;
+export async function depth(ok) {
+  await office(async b => {
+    const LAYER = 0.0035, STEPS = 8, told = [];      // the layers of a rug are 3.5 mm apart at least. Patches were seen with 3 steps of depth between two of them, and none with 4: this asks for twice as many
+    for (const [w, h, more] of [[1280, 720, ''], [720, 1280, '&tall']]) {
+      await b.size(w, h); await b.go(PAGE + '?sample&motion' + more); await until(b, '!!window.__office');
+      for (const t of [20, 47]) { await b.run(`__office.seek(${t})`); assert.deepEqual(await b.run(TWINS + '(0.0005)'), [], `two colours in one plane, ${t} s into the sample${more}`); }
+      await b.run(`__office.seek(20); __office.view('home')`); await b.run(DEPTH);
+      // from everywhere: nothing of the room lies before the start of the lens or behind its end, but for what is closer than half a metre, and the layers of a rug are far enough apart
+      const lens = await b.run(`(async () => { const T = await import('three'), o = __office, d = __depth, { camera: c, renderer: r } = o, all = new T.Box3().setFromObject(o.office.object, true), v = new T.Vector3(), render = r.render, bad = []; let n = 0, least = 1e9; r.render = () => {};
+        const corners = [all.min.x, all.max.x].flatMap(x => [all.min.y, all.max.y].flatMap(y => [all.min.z, all.max.z].map(z => [x, y, z]))), home = o.controls.target.toArray(), rugs = [...o.office.teams.values()].map(t => t.group.position), p = o.office.plan;
+        try { for (const at of [home, [p.x0, 0, o.office.room.want], [p.x1, 0, o.office.room.want], [p.x0, 0, p.front], [p.x1, 0, p.front]]) for (const far of [o.controls.minDistance, 30, 60, 90, 150, 220, 300, o.controls.maxDistance, 1200])      // a hand gets as far as maxDistance; on a small screen a long paper sends the camera to 850
+           for (const steep of [8.64, 30, 54, 75.68]) for (let round = 0; round < 360; round += 30) {
+          d.set({ at, round, steep, far }); o.draw(); n++; const deep = q => -v.set(...q).applyMatrix4(c.matrixWorldInverse).z, zs = corners.map(deep), first = Math.min(...zs), last = Math.max(...zs), rug = Math.max(...rugs.map(q => deep([q.x, 0, q.z]))) + 4, step = rug * rug * (c.far - c.near) / (c.far * c.near * 2 ** d.bits);
+          least = Math.min(least, ${LAYER} / step);
+          if (c.near > Math.max(0.5, first) || c.far < last || ${LAYER} / step < ${STEPS}) bad.push({ at, far, steep, round, near: c.near, first, last, steps: ${LAYER} / step }); } } finally { r.render = render; }
+        return { n, least, bad: bad.slice(0, 3), many: bad.length }; })()`);
+      assert.deepEqual([lens.many, lens.bad], [0, []], 'the lens' + more);
+      // and as it is drawn here: turning a little at the furthest, steep and less so; and close, with a cat right before the camera
+      const views = more ? [[360, 75.68, 45], [360, 54, 10]] : [[360, 75.68, 45], [360, 75.68, 45.2], [360, 75.68, 45.8], [360, 75.68, 46.8], [330, 75.68, 0], [360, 54, 15], [87, 30, 285], [87, 30, 135], [16, 8.64, 30, [-9, 0, -10]], [16, 8.64, 90, [-9, 0, 0]]];
+      for (const [far, steep, round, at] of views) assert.equal(await b.run(`(() => { const d = __depth; d.set({ at: ${JSON.stringify(at ?? null)} ?? __office.controls.target.toArray(), round: ${round}, steep: ${steep}, far: ${far} }); const seen = d.seen(); return d.patches(seen, d.best(${far})); })()`), 0, `patches at ${far} m, ${steep} degrees up, turned by ${round}${more}`);
+      told.push(`${lens.n} places of the camera, ${lens.least.toFixed(0)} steps of depth or more, ${views.length} pictures`);
+    }
+    // the picture to share has a camera of its own: it takes the same care
+    await b.size(1280, 720); await b.go(PAGE + '?sample&motion'); await until(b, '!!window.__office'); await b.run('__office.seek(20)');
+    for (const format of ['wide', 'tall']) { const steps = await b.run(`(() => { const { camera: c, renderer: r, share, controls } = __office, render = r.render.bind(r); let first; r.render = (s, lens) => { if (lens === c) first ??= { near: lens.near, far: lens.position.length() }; render(s, lens); }; try { share.app.picture('${format}'); } finally { r.render = render; } return ${LAYER} * first.near * 2 ** 24 / (first.far + 30) ** 2; })()`); assert(steps > STEPS, `the picture to share, ${format}: ${steps} steps`); }
+    ok(`no patches where things lie close together, near or far: no two colours in one plane, in both rooms; nothing cut away by the lens. Wide: ${told[0]}; tall: ${told[1]}`);
+  });
+}
+
+const PARTS = { sound, live, hands, door, card, corners, pantry, treats, slide, pad, moved, depth, tall };
 export async function pageChecks(ok, ...only) {
   for (const name of only) if (!Object.hasOwn(PARTS, name)) throw new Error(`there is no part ${name}, only ${Object.keys(PARTS).join(', ')}`);
   if (process.env.OFFICE_NO_BROWSER) return console.log('skip  the checks in a browser: OFFICE_NO_BROWSER is set');
