@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2 (2027-01-02)
+
+- Rugs no longer show flickering patches when you zoom far out, and the edges of walls and doors no longer flicker.
+- At the closest zoom, nothing near the camera is cut away any more. So a cat right in front of the camera is now drawn, and can cover part of the view.
+- Checked on Windows. Not tried on a real Mac or Linux computer.
+
 ## 1.1.1 (2026-12-30)
 
 - `Back to the whole office` and `Take a photo` stay inside a narrow window, also while the picture or `Connect` is open.
